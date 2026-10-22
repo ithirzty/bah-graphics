@@ -281,6 +281,7 @@ struct uiElement {
             this.elements[index].toRemove = true
             delete(this.elements, index)
         }
+        this._valid_inner_size = false
         if guarded {
             __uiReturnThreadGuard(this.window)
         }
@@ -306,6 +307,7 @@ struct uiElement {
         elem.parent = this
         elem.window = this.window
         this.elements[len(this.elements)] = elem
+        this._valid_inner_size = false
         if this.window != null {
             __uiConstructElementTreeRecursively(elem)
             __uiComposeElementTreeRecursively(elem)
@@ -332,6 +334,7 @@ struct uiElement {
             __uiConstructElementTreeRecursively(elem)
             __uiComposeElementTreeRecursively(elem)
         }
+        this._valid_inner_size = false
         if guarded {
             __uiRedrawElementDelayed(this.window, this, 0)
             __uiReturnThreadGuard(this.window)
@@ -351,6 +354,7 @@ struct uiElement {
             __uiConstructElementTreeRecursively(elem)
             __uiComposeElementTreeRecursively(elem)
         }
+        this._valid_inner_size = false
         if guarded {
             __uiReturnThreadGuard(this.window)
         }
@@ -424,8 +428,12 @@ __uiCalculateElemPosX(this uiElement*, pos uiPos, absPos bool) int {
         r = pos.ammount
     } else if pos.flags & _uiPosFlagPc != 0 {
         parWidth = 0
-        if this.parent != null {
-            parWidth = this.parent.getSize()[0]
+        parent = this.parent
+        for parent != null && parent.size[0].flags & _uiPosFlagInnerSize != 0 {
+            parent = parent.parent
+        }
+        if parent != null {
+            parWidth = parent.getSize()[0]
             if this.absolutePosition == false {
                 parWidth -= (this.parent.padding[0] + this.parent.padding[2])
             }
@@ -518,8 +526,12 @@ __uiCalculateElemPosY(this uiElement*, pos uiPos, absPos bool) int {
         r = pos.ammount
     } else if pos.flags & _uiPosFlagPc != 0 {
         parHeight = 0
-        if this.parent != null {
-            parHeight = this.parent.getSize()[1]
+        parent = this.parent
+        for parent != null && parent.size[0].flags & _uiPosFlagInnerSize != 0 {
+            parent = parent.parent
+        }
+        if parent != null {
+            parHeight = parent.getSize()[1]
             if this.absolutePosition == false {
                 parHeight -= (this.parent.padding[1] + this.parent.padding[3])
             }

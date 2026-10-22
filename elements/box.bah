@@ -134,11 +134,18 @@ struct _uiBoxScrollbar extend uiElement {
 
         size = this.getSize()
         parentSize = this.parent.getSize()
+
         
         if this.isVertical {
             this.thumbSize = (parentSize[1] * size[1]) / innerSize[1]
             this.thumbOffset = (((this.parent.offsets[1] + parentSize[1]) * size[1]) / innerSize[1]) - this.thumbSize
+            if innerSize[1] == parentSize[1] {
+                this.remove()
+            }
         } else {
+            if innerSize[0] == parentSize[0] {
+                this.remove()
+            }
             this.thumbSize = (parentSize[0] * size[0]) / innerSize[0]
             this.thumbOffset = (((this.parent.offsets[0] + parentSize[0]) * size[0]) / innerSize[0]) - this.thumbSize
         }

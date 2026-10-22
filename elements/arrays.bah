@@ -15,6 +15,8 @@ struct uiVerticalArray extend uiElement {
     draw(w ui*) {
         oldSize = this.getSize()
         sizeAcc = [0,0]
+        //invalid inner size cache as it is manualy recalculated
+        this._valid_inner_size = false
         i=0; for i < len(this.elements), i++ {
             elem = this.elements[i]
             elem.pos[1] = pixels(sizeAcc[1])
@@ -66,6 +68,8 @@ struct uiHorizontalArray extend uiElement {
     draw(w ui*) {
         oldSize = this.getSize()
         sizeAcc = [0,0]
+        //invalid inner size cache as it is manualy recalculated
+        this._valid_inner_size = false
         i=0; for i < len(this.elements), i++ {
             elem = this.elements[i]
             elem.pos[0] = pixels(sizeAcc[0])
@@ -120,6 +124,8 @@ struct uiVerticalGridArray extend uiElement {
 
         maxHeight = 0
 
+        //invalid inner size cache as it is manualy recalculated
+        this._valid_inner_size = false
         i=0; for i < len(this.elements), i++ {
             elem = this.elements[i]
             elem.pos[0] = pixels(sizeAcc[0])

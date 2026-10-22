@@ -665,6 +665,8 @@ struct window {
                 this.haveFrame.wait(this.haveFrameMut)
 
                 if this.isRunning == false {
+                    this.haveFrameMut.unlock()
+                    atomic_add(&this.frameDone, 1)
                     return
                 }
             }
@@ -681,6 +683,7 @@ struct window {
             this.haveFrameMut.unlock()
             
             if this.isRunning == false {
+                atomic_add(&this.frameDone, 1)
                 return
             }
 
@@ -2388,7 +2391,14 @@ struct window {
         }
 
         this.isRunning = false
+        this.haveFrameMut.lock()
+        this.frameDone = 0
+        this.haveFrameMut.unlock()
         this.haveFrame.broadcast()
+
+        for atomic_load(&this.frameDone) != __graphicsNbDrawers {
+            sched_yield()
+        }
 
         xcb_cursor_context_free(this.cursorCtx)
         xcb_shm_detach(this.connection, shminfo.shmseg)
@@ -2396,6 +2406,8 @@ struct window {
         shmctl(shmid, 0, null)
         xcb_key_symbols_free(this.keySyms)
         xcb_disconnect(this.connection)
+
+        
 
         //TODO: may need to count exiting threads to not destroy cond before a thread gets updated
         this.haveFrame.destroy()

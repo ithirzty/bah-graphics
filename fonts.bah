@@ -72,7 +72,7 @@ struct font {
 
     destroy() {
         i=0; for i < len(this.slotsCache), i++ {
-            s = &this.slotsCache[i]
+            s = this.slotsCache[i]
             FT_Bitmap_Done(this.lib, &s.glyph.bitmap)
         }
 
@@ -93,7 +93,7 @@ struct font {
         return wasBold
     }
 
-    getGlyph(c uint32) _fontGlyphCache* {
+    getGlyph(c uint32) _fontGlyphCache {
         this.slotsMutex.lock()
 
         low = 0
@@ -102,7 +102,7 @@ struct font {
 
         for low <= high {
             mid = (low + high) / 2
-            sc = &this.slotsCache[mid]
+            sc = this.slotsCache[mid]
 
             if sc.codepoint == c && sc.size == this.fontSize && sc.bold == this.bold {
                 this.slotsMutex.unlock()
@@ -270,7 +270,7 @@ struct font {
             bold: this.bold
         }
         tc.size = this.measureText(text)
-        allocateArray(tc.buff, tc.size[0] * (tc.size[1] + this.fontSize))
+        allocateArray(tc.buff, tc.size[0] * (tc.size[1] + this.fontSize) + 1)
         
         this.currX = 0
         this.currY = this.fontSize + this.fontSize / 2
@@ -315,7 +315,7 @@ struct font {
                     }
                 }
 
-                memcpy(&tc.buff[ry * tc.size[0] + rx], linePtr, bitmap.width)
+                memcpy(<ptr>(<uint>cArr(tc.buff) + (ry * tc.size[0] + rx)), linePtr, bitmap.width)
             }
 
             this.currX += (sc.glyph.advance.x >> 6)
