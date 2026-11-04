@@ -39,6 +39,7 @@ generateMessage(s str, author str) uiBox* {
 
         elements: {
             new uiVerticalArray { //There are two text element one on top of the other
+                dynamicSize: true
                 spacing: 10
                 elements: {
                     new uiText { //The message body

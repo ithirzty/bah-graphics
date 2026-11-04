@@ -1,5 +1,6 @@
 #import "./libs/png.bah"
 #import "./libs/jpeg.bah"
+#import "./libs/gif.bah"
 
 #import "iostream.bah"
 
@@ -11,6 +12,8 @@ struct image {
     width: int
     height: int
     buf: []rgbColor
+    nbImages: int
+    imageDelay: int
 
     _loadPng(fs fileStream) bool {
         pngPtr = png_create_read_struct("1.6.40", null, null, null)
@@ -114,7 +117,97 @@ struct image {
         return true
     }
 
+    _loadGif(fs fileStream, gif GifFileType*) bool {
+        error = 0
+
+        if DGifSlurp(gif) == 0 {
+            DGifCloseFile(gif, &error)
+            return false
+        }
+
+        this.width = gif.SWidth
+        this.height = gif.SHeight
+        this.nbImages = gif.ImageCount
+        clear(this.buf)
+
+        gcb GraphicsControlBlock
+        if DGifSavedExtensionToGCB(gif, 0, &gcb) != 0 {
+            this.imageDelay = gcb.DelayTime * 10
+        }
+
+
+        i=0; for i < gif.ImageCount, i++ {
+            frame = <SavedImage*>(<uint>gif.SavedImages + i * sizeof(SavedImage))
+            width  = frame.ImageDesc.Width
+            height = frame.ImageDesc.Height
+            bufInd = len(this.buf)
+            if width != this.width || height != this.height || frame.ImageDesc.Top != 0  || frame.ImageDesc.Left != 0 {
+                if i == 0 {
+                    break
+                }
+                bufInd = len(this.buf) + frame.ImageDesc.Left + frame.ImageDesc.Top * this.width
+                ind = len(this.buf) - this.width * this.height
+                j=0; for j < this.width * this.height, j++ {
+                    this.buf[len(this.buf)] = this.buf[ind + j]
+                }
+            }
+
+            palette = frame.ImageDesc.ColorMap
+            if palette == null {
+                palette = gif.SColorMap
+            }
+
+            if palette == null || frame.RasterBits == null {
+                continue
+            }
+
+            transparent_index = -1
+            j=0; for j < frame.ExtensionBlockCount, j++ {
+                ext = <ExtensionBlock*>(<uint>frame.ExtensionBlocks + j * sizeof(ExtensionBlock))
+
+                if ext.Function == 0xf9 && ext.ByteCount >= 4 && (*ext.Bytes & 1 != 0) {
+                    transparent_index = *<byte*>(<uint>ext.Bytes + 3)
+                }
+            }
+
+            imgSize = width * height
+            j=0; for j < imgSize, j++ {
+                index = *<byte*>(<uint>frame.RasterBits + j)
+                if index >= palette.ColorCount {
+                    index = 0
+                }
+
+                a = 255
+                ry = j / width
+                rx = j - ry * width
+                rInd = bufInd + rx + ry * this.width
+
+                if index == transparent_index {
+                    a = 0
+                    if rInd < len(this.buf) {
+                        continue
+                    }
+                }
+
+
+
+                c = <GifColorType*>(<uint>palette.Colors + index * sizeof(GifColorType))
+                this.buf[rInd] = rgbColor {
+                    c.Red, c.Green, c.Blue, a
+                }
+
+
+            }
+
+        }
+
+        DGifCloseFile(gif, &error)
+        return len(this.buf) != 0
+    }
+
     load(s str) bool {
+        this.nbImages = 1
+
         fs = fileStream{}
         fs.open(s, "rb")
 
@@ -125,14 +218,25 @@ struct image {
         header uint
         fs.readPtr(&header, 8)
 
+        //try png
         if png_sig_cmp(&header, 0, 8) == 0 && this._loadPng(fs){
             fs.close()
             this.path = s
             return true
         }
 
+        //try jpeg
         fs.setPos(0)
         if header & 0x000000000000FFFF == 0x000000000000D8FF && this._loadJpeg(fs) {
+            fs.close()
+            this.path = s
+            return true
+        }
+
+        //try gif
+        error = 0
+        gif = DGifOpenFileName(s, &error)
+        if gif != null && this._loadGif(fs, gif) {
             fs.close()
             this.path = s
             return true

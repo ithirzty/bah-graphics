@@ -66,12 +66,13 @@ struct uiElement {
     cursor: str
     absolutePosition: bool
     focusable: bool = true
+    scrollable: bool = true
     manualDrawingMode: bool = false
     dragTarget: bool
     id: str = ""
     fileURI: str
     lastDraw: int
-
+    
     _cached_pos: [int,int]
     _cached_size: [int,int]
     _cached_inner_pos: [int,int]
@@ -91,6 +92,9 @@ struct uiElement {
     hovered: bool
     clicked: bool
     focused: bool
+
+    //Called as override when a child wants to know element's size in its size calculation (as for percents(100)...)
+    getSizeFromChild: function(uiElement*, uiElement*) [int,int]
 
     _events: function(uiElement*, uint32)
     _draw: function(uiElement*, window*)
@@ -267,6 +271,13 @@ struct uiElement {
         return r
     }
 
+    _getSizeFromChild(child uiElement*) [int,int] {
+        if this.getSizeFromChild != null {
+            return this.getSizeFromChild(child)
+        }
+        return this.getSize()
+    }
+
     remove() {
         guarded = __uiThreadGuard(this.window)
         this.toRemove = true
@@ -433,7 +444,7 @@ __uiCalculateElemPosX(this uiElement*, pos uiPos, absPos bool) int {
             parent = parent.parent
         }
         if parent != null {
-            parWidth = parent.getSize()[0]
+            parWidth = parent._getSizeFromChild(this)[0]
             if this.absolutePosition == false {
                 parWidth -= (this.parent.padding[0] + this.parent.padding[2])
             }
@@ -531,7 +542,7 @@ __uiCalculateElemPosY(this uiElement*, pos uiPos, absPos bool) int {
             parent = parent.parent
         }
         if parent != null {
-            parHeight = parent.getSize()[1]
+            parHeight = parent._getSizeFromChild(this)[1]
             if this.absolutePosition == false {
                 parHeight -= (this.parent.padding[1] + this.parent.padding[3])
             }
@@ -601,4 +612,159 @@ __uiIsSizeDynamic(size uiPos*) bool {
     }
 
     return false
+}
+
+//el = element to test, size = initialy element.size/pos
+//If the element's size or position depends on its parent, this will return true.
+uiElementSizeDependsOnParent(el uiElement*, size uiPos) bool {
+    if size.flags & _uiPosFlagPc != 0 {
+        return true
+    }
+
+    if size.flags & _uiPosFlagRef != 0 {
+        return size.children[0] == el.parent
+    }
+
+    if size.flags & _uiPosFlagRefID != 0 {
+        return false
+    }
+
+    if size.children[0] != null && uiElementSizeDependsOnParent(el, *<uiPos*>size.children[0]) {
+        return true
+    }
+
+    if size.children[1] != null && uiElementSizeDependsOnParent(el, *<uiPos*>size.children[1]) {
+        return true
+    }
+    
+    return false
+}
+
+//Returns the smallest possible size that an element can have.
+_uiElementGetMinimumSizeX(this uiElement*, pos uiPos) int {
+    r = 0
+    if pos.flags & _uiPosFlagOpAdd != 0 {
+        if pos.children[0] != null && pos.children[1] != null {
+            a = _uiElementGetMinimumSizeX(this, *<uiPos*>pos.children[0])
+            b = _uiElementGetMinimumSizeX(this, *<uiPos*>pos.children[1])
+            r = a + b
+        }
+    } else if pos.flags & _uiPosFlagOpSub != 0 {
+        if pos.children[0] != null && pos.children[1] != null {
+            a = _uiElementGetMinimumSizeX(this, *<uiPos*>pos.children[0])
+            b = _uiElementGetMinimumSizeX(this, *<uiPos*>pos.children[1])
+            r = a - b
+        }
+    } else if pos.flags & _uiPosFlagOpMult != 0 {
+        if pos.children[0] != null && pos.children[1] != null {
+            a = _uiElementGetMinimumSizeX(this, *<uiPos*>pos.children[0])
+            b = _uiElementGetMinimumSizeX(this, *<uiPos*>pos.children[1])
+            r = a * b
+        }
+    } else if pos.flags & _uiPosFlagOpDiv != 0 {
+        if pos.children[0] != null && pos.children[1] != null {
+            a = _uiElementGetMinimumSizeX(this, *<uiPos*>pos.children[0])
+            b = _uiElementGetMinimumSizeX(this, *<uiPos*>pos.children[1])
+            r = a / b
+        }
+    } else if pos.flags & _uiPosFlagRefID != 0 {
+        elem = __uiFindElement(this.window, pos.children[0])
+        if elem != null {
+            r = elem.getSize()[0]
+        }
+    } else if pos.flags & _uiPosFlagRef != 0 {
+        return 0
+    } else if pos.flags & _uiPosFlagPx != 0 {
+        r = pos.ammount
+    } else if pos.flags & _uiPosFlagPc != 0 {
+        return 0
+    } else if pos.flags & _uiPosFlagInnerSize != 0 {
+        return 0
+    } else if pos.flags & _uiPosFlagMin != 0 {
+        if pos.children[0] != null && pos.children[1] != null {
+            a = _uiElementGetMinimumSizeX(this, *<uiPos*>pos.children[0])
+            b = _uiElementGetMinimumSizeX(this, *<uiPos*>pos.children[1])
+            if a > b {
+                r = a
+            } else {
+                r = b
+            }
+        }
+    } if pos.flags & _uiPosFlagMax != 0 {
+        if pos.children[0] != null && pos.children[1] != null {
+            a = _uiElementGetMinimumSizeX(this, *<uiPos*>pos.children[0])
+            b = _uiElementGetMinimumSizeX(this, *<uiPos*>pos.children[1])
+            if b > a {
+                r = a
+            } else {
+                r = b
+            }
+        }
+    }
+
+    return r
+}
+
+_uiElementGetMinimumSizeY(this uiElement*, pos uiPos) int {
+    r = 0
+    if pos.flags & _uiPosFlagOpAdd != 0 {
+        if pos.children[0] != null && pos.children[1] != null {
+            a = _uiElementGetMinimumSizeY(this, *<uiPos*>pos.children[0])
+            b = _uiElementGetMinimumSizeY(this, *<uiPos*>pos.children[1])
+            r = a + b
+        }
+    } else if pos.flags & _uiPosFlagOpSub != 0 {
+        if pos.children[0] != null && pos.children[1] != null {
+            a = _uiElementGetMinimumSizeY(this, *<uiPos*>pos.children[0])
+            b = _uiElementGetMinimumSizeY(this, *<uiPos*>pos.children[1])
+            r = a - b
+        }
+    } else if pos.flags & _uiPosFlagOpMult != 0 {
+        if pos.children[0] != null && pos.children[1] != null {
+            a = _uiElementGetMinimumSizeY(this, *<uiPos*>pos.children[0])
+            b = _uiElementGetMinimumSizeY(this, *<uiPos*>pos.children[1])
+            r = a * b
+        }
+    } else if pos.flags & _uiPosFlagOpDiv != 0 {
+        if pos.children[0] != null && pos.children[1] != null {
+            a = _uiElementGetMinimumSizeY(this, *<uiPos*>pos.children[0])
+            b = _uiElementGetMinimumSizeY(this, *<uiPos*>pos.children[1])
+            r = a / b
+        }
+    } else if pos.flags & _uiPosFlagRefID != 0 {
+        elem = __uiFindElement(this.window, pos.children[0])
+        if elem != null {
+            r = elem.getSize()[1]
+        }
+    } else if pos.flags & _uiPosFlagRef != 0 {
+        return 0
+    } else if pos.flags & _uiPosFlagPx != 0 {
+        r = pos.ammount
+    } else if pos.flags & _uiPosFlagPc != 0 {
+        return 0
+    } else if pos.flags & _uiPosFlagInnerSize != 0 {
+        return 0
+    } else if pos.flags & _uiPosFlagMin != 0 {
+        if pos.children[0] != null && pos.children[1] != null {
+            a = _uiElementGetMinimumSizeY(this, *<uiPos*>pos.children[0])
+            b = _uiElementGetMinimumSizeY(this, *<uiPos*>pos.children[1])
+            if a > b {
+                r = a
+            } else {
+                r = b
+            }
+        }
+    } if pos.flags & _uiPosFlagMax != 0 {
+        if pos.children[0] != null && pos.children[1] != null {
+            a = _uiElementGetMinimumSizeY(this, *<uiPos*>pos.children[0])
+            b = _uiElementGetMinimumSizeY(this, *<uiPos*>pos.children[1])
+            if b > a {
+                r = a
+            } else {
+                r = b
+            }
+        }
+    }
+
+    return r
 }

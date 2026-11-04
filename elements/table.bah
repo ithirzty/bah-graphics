@@ -1,0 +1,147 @@
+#import "../ui_struct.bah"
+
+#import "./base.bah"
+
+#define _uiTableRowGetSizeFromChild(el uiElement*, child uiElement*) [int,int]
+
+struct uiTableRow extend uiElement {
+    draw(w ui*) {
+
+    }
+    
+    _init() {
+        this._draw = this.draw
+        this.scrollable = false
+        this.focusable = false
+        this.size = [percents(100), uiInnerSize]
+
+        this.getSizeFromChild = _uiTableRowGetSizeFromChild
+    }
+}
+
+struct uiTable extend uiElement {
+    border: int = 1
+    radius: int
+    cellPadding: int
+    cellBorder: int = 1
+
+    bgColor: rgbColor = rgbColor{0,0,0,0}
+    borderColor: rgbColor = ELEMENT_BORDER_COLOR
+
+    
+    _tmpColSizes: []int
+
+    draw(w ui*) {
+        oldSize = this.getSize()
+        accY = 0
+        //invalid inner size cache as it is manualy recalculated
+        this._valid_inner_size = false
+
+        if len(this.elements) != 0 {
+            clear(this._tmpColSizes)
+            
+            i=0; for i < len(this.elements), i++ {
+                elem = this.elements[i]
+                elem.pos[1] = pixels(accY)
+                size = elem.getSize()
+                pos = elem.getPosition()
+                accY += size[1]
+
+                if this.cellPadding != 0 {
+                    elem.padding = [this.cellPadding, this.cellPadding, this.cellPadding, this.cellPadding]
+                }
+
+                j=0; for j < len(elem.elements), j++ {
+                    col = elem.elements[j]
+                    eWidth = 0
+                    if uiElementSizeDependsOnParent(col, col.size[0]) {
+                        eWidth = _uiElementGetMinimumSizeX(col, col.size[0]) + elem.padding[0] + elem.padding[2]
+                    } else {
+                        eWidth = col.getSize()[0] + elem.padding[0] + elem.padding[2]
+                    }
+
+                    if j == len(this._tmpColSizes) {
+                        this._tmpColSizes[j] = eWidth
+                    } else if eWidth > this._tmpColSizes[j] {
+                        this._tmpColSizes[j] = eWidth
+                    }
+                }
+            }
+
+            this.size[1] = pixels(accY)
+
+            if len(this._tmpColSizes) == 0 {
+                return
+            }
+
+            i=0; for i < len(this.elements), i++ {
+                elem = this.elements[i]
+                
+                acc = 0
+                j=0; for j < len(elem.elements), j++ {
+                    elem.elements[j].pos[0] = pixels(acc)
+                    acc += this._tmpColSizes[j]                    
+                }
+            }
+        }        
+
+        this._tmpColSizes[0] += this.padding[0]
+
+        acc = 0
+        i=0; for i < len(this._tmpColSizes), i++ {
+            acc += this._tmpColSizes[i]
+        }
+        this.size[0] = pixels(acc)
+
+        pos = this.getPosition()
+        size = this.getSize()
+
+        if this.parent != null && (oldSize[0] != size[0] || oldSize[1] != size[1]) {
+            this.parent.redrawIn(0)
+            return
+        }
+
+        if this.border != 0 {
+            w.strokeRoundedRect(pos, size, this.radius, this.border, this.borderColor)
+        }
+
+        if this.cellBorder != 0 {
+            i=1; for i < len(this.elements), i++ {
+                ePos = this.elements[i].getPosition()
+                y = ePos[1]
+                w.drawLine([pos[0], y], [pos[0] + size[0] - 1, y], this.borderColor)
+            }
+
+            acc = 0
+
+            i=1; for i < len(this._tmpColSizes), i++ {
+                acc += this._tmpColSizes[i-1]
+                w.drawLine([pos[0] + acc, pos[1]], [pos[0] + acc, pos[1] + size[1] - 1], this.borderColor)
+            }
+        }
+
+        w.drawRoundedRect(pos, size, this.radius, this.bgColor)
+    }
+    
+    _init() {
+        this._draw = this.draw
+        this.focusable = false
+    }
+
+}
+
+_uiTableRowGetSizeFromChild(el uiTableRow*, child uiElement*) [int,int] {
+    i=0; for i < len(el.elements), i++ {
+        if el.elements[i] == child {
+            break
+        }
+    }
+
+    parent = <uiTable*>el.parent
+
+    if parent == null || i >= len(parent._tmpColSizes) {
+        return el.getSize()
+    }
+
+    return [parent._tmpColSizes[i] - el.padding[0] - el.padding[2], el.getSize()[1]]
+}

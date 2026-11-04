@@ -4,7 +4,7 @@
 
 struct uiVerticalArray extend uiElement {
     spacing: int
-    dynamicSize: bool = true
+    dynamicSize: bool
     radius: int = 0
     border: int = 0
 
@@ -34,7 +34,7 @@ struct uiVerticalArray extend uiElement {
         pos = this.getPosition()
         size = this.getSize()
 
-        if this.parent != null && oldSize[0] != size[0] && oldSize[1] != size[1] {
+        if this.parent != null && (oldSize[0] != size[0] || oldSize[1] != size[1]) {
             this.parent.redrawIn(0)
             return
         }
@@ -57,7 +57,7 @@ struct uiVerticalArray extend uiElement {
 
 struct uiHorizontalArray extend uiElement {
     spacing: int
-    dynamicSize: bool = true
+    dynamicSize: bool
     radius: int = 0
     border: int = 0
 
@@ -87,7 +87,7 @@ struct uiHorizontalArray extend uiElement {
         pos = this.getPosition()
         size = this.getSize()
 
-        if this.parent != null && oldSize[0] != size[0] && oldSize[1] != size[1] {
+        if this.parent != null && (oldSize[0] != size[0] || oldSize[1] != size[1]) {
             this.parent.redrawIn(0)
             return
         }
@@ -110,7 +110,7 @@ struct uiHorizontalArray extend uiElement {
 
 struct uiVerticalGridArray extend uiElement {
     spacing: int
-    dynamicSize: bool = true
+    dynamicSize: bool
     radius: int = 0
     border: int = 0
     

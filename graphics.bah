@@ -32,6 +32,7 @@ const __graphicsDrawRequestTypeRect = 0
 const __graphicsDrawRequestTypeCircle = 1
 const __graphicsDrawRequestTypeRectImg = 2
 const __graphicsDrawRequestTypeClear = 3
+const __graphicsDrawRequestTypeCustom = 4
 
 const __graphicsNbDrawers = 3 // Max: 8
 
@@ -66,6 +67,7 @@ struct __graphicsDrawRequest {
     n: int
     buff: ptr
     buff2: ptr
+    callback: function(ptr,int,__graphicsDrawRequest*)
 }
 
 xcb_getAtom(connection ptr, name str) uint32 {
@@ -654,6 +656,9 @@ struct window {
                 l = req.to[0] - req.from[0]
                 this._scanLineFromBuffer([req.from[0],y], offset, l, buff)
             }
+        } else if req.type == __graphicsDrawRequestTypeCustom {
+            cb = req.callback
+            cb(this, m, req)
         }
     }
 
@@ -1990,7 +1995,7 @@ struct window {
         this.height = height
         screen_number = <int32>0
         this.connection = xcb_connect(null, &screen_number);
-        if (xcb_connection_has_error(this.connection)) {
+        if xcb_connection_has_error(this.connection) != 0 {
             xcb_disconnect(this.connection)
             return
         }

@@ -1,0 +1,719 @@
+#import "path.bah"
+
+#import "../ui.bah"
+
+#define _uiFileBrowserFileRowClicked(el uiElement*, isDoubleClick bool)
+
+const _uiFileBrowserSizeUnits = []str{"B", "KB", "MB", "GB", "TB", "PB"}
+
+struct _uiFileBrowserFileRow extend uiTableRow {
+    selected: bool
+    isFolder: bool
+    path: str
+    date: int
+    fileSize: int
+
+    _lastClick: int
+
+    draw(w ui*) {
+        pos = this.getPosition()
+        size = this.getSize()
+
+        color = rgbColor{0,0,0,0}
+
+        if this.selected {
+            color = ELEMENT_FOCUSED_BACKGROUND_COLOR
+        } else if this.hovered {
+            color = ELEMENT_HOVERED_BACKGROUND_COLOR
+        }
+        w.drawRoundedRect(pos, size, 6, color)
+    }
+
+    events(evnt uint32) {
+
+        if evnt == uiEventElementClicked {
+            now = getTimeUnix()
+            isDoubleClick = (now - this._lastClick) < 250000000
+            this._lastClick = now
+
+            _uiFileBrowserFileRowClicked(this, isDoubleClick)
+        }
+    }
+
+    _init() {
+        (<uiTableRow*>this)._init()
+        this.focusable = true
+        this.cursor = "hand1"
+        this._draw = this.draw
+        this._events = this.events
+        this.fileURI = this.path
+
+        // this.contextItems[len(this.contextItems)] = uiContextItem {
+        //     ctrl: false
+        //     name: "New folder."
+
+        //     callback: function(ci uiContextItem*, inp _uiFileBrowserFileRow*) {
+        //     }
+        // }
+    }
+}
+
+struct _uiFileBrowserShortcutButton extend uiButton {
+    path: str
+    active: bool
+}
+
+struct uiFileBrowser extend ui {
+    multiple: bool = true
+    save: bool
+    folders: bool
+    files: bool = true
+
+
+    _extensions: []str
+    _extIndex: int
+    _validated: bool
+
+    _sortBy: byte
+    _sortAscending: bool
+    _res: []str
+    _currentPath: str
+    _pathHistory: []str
+    _pathHistoryIndex: int = -1
+
+    _sortFiles() {
+        ft = <uiTable*>this.find("fileTable")
+
+        sortFunc = <function(_uiFileBrowserFileRow**,_uiFileBrowserFileRow**) int>null
+
+        if this._sortBy == 0 {
+            if this._sortAscending {
+                sortFunc = function(ap _uiFileBrowserFileRow**, bp _uiFileBrowserFileRow**) int {
+                    a = *ap
+                    b = *bp
+
+                    l = len(a.path)
+                    if len(b.path) < l {
+                        l = len(b.path)
+                    }
+
+                    i=0; for i < l, i++ {
+                        if a.path[i] == b.path[i] {
+                            continue
+                        }
+
+                        if a.path[i] < b.path[i] {
+                            return 1
+                        }
+                        return -1
+                    }
+
+                    return -1
+                }
+            } else {
+                sortFunc = function(ap _uiFileBrowserFileRow**, bp _uiFileBrowserFileRow**) int {
+                    a = *ap
+                    b = *bp
+
+                    l = len(a.path)
+                    if len(b.path) < l {
+                        l = len(b.path)
+                    }
+
+                    i=0; for i < l, i++ {
+                        if a.path[i] == b.path[i] {
+                            continue
+                        }
+
+                        if a.path[i] > b.path[i] {
+                            return 1
+                        }
+                        return -1
+                    }
+
+                    return -1
+                }
+            }
+        } else if this._sortBy == 1 {
+            if this._sortAscending {
+                sortFunc = function(ap _uiFileBrowserFileRow**, bp _uiFileBrowserFileRow**) int {
+                    a = *ap
+                    b = *bp
+
+                    if a.date > b.date {
+                        return 1
+                    }
+
+                    return -1
+                }
+            } else {
+                sortFunc = function(ap _uiFileBrowserFileRow**, bp _uiFileBrowserFileRow**) int {
+                    a = *ap
+                    b = *bp
+
+                    if a.date < b.date {
+                        return 1
+                    }
+
+                    return -1
+                }
+            }
+        } else if this._sortBy == 2 {
+            if this._sortAscending {
+                sortFunc = function(ap _uiFileBrowserFileRow**, bp _uiFileBrowserFileRow**) int {
+                    a = *ap
+                    b = *bp
+
+                    if a.fileSize > b.fileSize {
+                        return 1
+                    }
+
+                    return -1
+                }
+            } else {
+                sortFunc = function(ap _uiFileBrowserFileRow**, bp _uiFileBrowserFileRow**) int {
+                    a = *ap
+                    b = *bp
+
+                    if a.fileSize < b.fileSize {
+                        return 1
+                    }
+
+                    return -1
+                }
+            }
+        }
+
+        qsort(<ptr>(<uint>cArr(ft.elements) + sizeof(uiElement*)), len(ft.elements) - 1, sizeof(uiElement*), sortFunc)
+
+    }
+
+    _updateSelection() {
+        ft = <uiTable*>this.find("fileTable")
+
+        i=1; for i < len(ft.elements), i++ {
+            el = <_uiFileBrowserFileRow*>ft.elements[i]
+            nv = el.path in this._res
+            if nv == el.selected {
+                continue
+            }
+            el.selected = nv
+            el.redraw()
+        }
+
+        validateButton = <uiButton*>this.find("validateButton")
+        validateButton.focusable = len(this._res) != 0
+
+        if len(this._res) == 0 {
+            inp = <uiTextInput*>this.find("fileNameInput")
+            clear(inp.value)
+            inp.redraw()
+        }
+    }
+
+    _setPath(path str, isNewEntry bool) {
+        if fileExists(path) == false {
+            return
+        }
+        clear(this._res)
+        this._updateSelection()
+
+        this._currentPath = absPath(path)
+
+        if isNewEntry {
+            this._pathHistoryIndex++
+            if this._pathHistoryIndex != len(this._pathHistory) {
+                for len(this._pathHistory) > this._pathHistoryIndex+1 {
+                    delete(this._pathHistory, this._pathHistoryIndex+1)
+                }
+            }
+            this._pathHistory[this._pathHistoryIndex] = this._currentPath
+        }
+
+        pathInput = <uiTextInput*>this.find("pathInput")
+
+        pathInput.value = strToArr(this._currentPath) //sets the top path text input's value to the new path
+        pathInput.redraw() //Redraws it
+
+        files = listFiles(path)
+
+        ft = <uiTable*>this.find("fileTable")
+        fs = fileStream{}
+
+        for len(ft.elements) > 1 {
+            ft.removeChild(1)
+        }
+        ft.parent.offsets[1] = 0
+
+        i=0; for i < len(files), i++ {
+            path = this._currentPath + "/" + files[i]
+            isAfolder = isFolder(path)
+            name = files[i]
+
+            sizeStr = ""
+            size = 0
+            if isAfolder == false {
+                if this._extIndex != 0 && strHasSuffix(name, this._extensions[this._extIndex]) == false {
+                    continue
+                }
+
+                fs.open(path, "r")
+                size = fs.getSize()
+                fs.close()
+                j=0; for size > 1024, j++ {
+                    size = size / 1024
+                }
+                sizeStr = intToStr(size) + _uiFileBrowserSizeUnits[j]
+            } else {
+                name += "/"
+            }
+
+            lm = time{getLastModified(path)}
+            timeStr = lm.format("%d/%m/%y %T")
+
+
+
+            ft.addElementNoRedraw(new _uiFileBrowserFileRow {
+                padding: [5, 5, 5, 5]
+                isFolder: isAfolder
+                path: path
+                date: lm.timestamp
+                fileSize: size
+                elements: {
+                    new uiText {
+                        text: name
+                        focusable: false
+                    },
+                    new uiText {
+                        text: timeStr
+                        focusable: false
+                    },
+                    new uiText {
+                        text: sizeStr
+                        focusable: false
+                    }
+                }
+            })
+        }
+
+        this._sortFiles()
+
+        ft.parent.redraw()
+    }
+
+    _setExtensionType(ind int) {
+        this._extIndex = ind
+        this._setPath(this._currentPath, false)
+    }
+
+    _updateFileTableHeader() {
+        header = <uiTableRow*>this.find("fileTableHeader")
+
+        btn = <uiButton*>header.elements[this._sortBy]
+        if this._sortBy == 0 {
+            if this._sortAscending {
+                btn.setTextNoResize("Name (Z-A)")
+            } else {
+                btn.setTextNoResize("Name (A-Z)")
+            }
+        } else if this._sortBy == 1 {
+            if this._sortAscending {
+                btn.setTextNoResize("Date (asc)")
+            } else {
+                btn.setTextNoResize("Date (desc)")
+            }
+        } else if this._sortBy == 2 {
+            if this._sortAscending {
+                btn.setTextNoResize("Size (asc)")
+            } else {
+                btn.setTextNoResize("Size (desc)")
+            }
+        }
+
+    }
+
+    _setFileSortBy(ind int) {
+        header = <uiTableRow*>this.find("fileTableHeader")
+
+        btn = <uiButton*>header.elements[this._sortBy]
+        if this._sortBy == 0 {
+            btn.setTextNoResize("Name")
+            btn.redraw()
+        } else if this._sortBy == 1 {
+            btn.setTextNoResize("Date")
+            btn.redraw()
+        } else if this._sortBy == 2 {
+            btn.setTextNoResize("Size")
+            btn.redraw()
+        }
+
+        this._sortBy = ind
+        
+        this._updateFileTableHeader()
+
+        this._sortFiles()
+        ft = <uiTable*>this.find("fileTable")
+        ft.parent.redraw()
+    }
+
+    _setFileSortOrder(ascend bool) {
+        this._sortAscending = ascend
+        this._updateFileTableHeader()
+        
+        this._sortFiles()
+        ft = <uiTable*>this.find("fileTable")
+        ft.parent.redraw()
+    }
+
+    launch(width int, height int, extensions []str) []str {
+        clear(this._extensions)
+        this._extensions[0] = "All file types"
+        i=0; for i < len(extensions), i++ {
+            this._extensions[len(this._extensions)] = extensions[i]
+        }
+        clear(this._res)
+
+        validateBtnText = "Open"
+        if this.save {
+            validateBtnText = "Save"
+        }
+
+        this.addElement(new uiBox {
+            size: [percents(100), percents(100)]
+
+            elements: {
+                new uiBox {
+                    id: "pathBar"
+                    padding: [10, 10, 10, 10]
+                    scrollable: false
+                    size: [percents(100), pixels(60)]
+
+                    elements: {
+                        new uiTextInput { //the path input
+                            id: "pathInput"
+                            text: "Folder path"
+                            size: [
+                                percents(100) - pixels(10) - sizeOfElementById("historyBtns"),
+                                nullPos
+                            ]
+
+                            onsubmit: (inp uiTextInput*) {
+                                fb = <uiFileBrowser*>inp.window
+                                fb._setPath(arrToStr(inp.value), true)
+                            }
+                        },
+                        new uiHorizontalArray {
+                            id: "historyBtns"
+                            dynamicSize: true
+                            spacing: 10
+                            pos: [
+                                percents(100).basis(uiBasisEnd),
+                                pixels(0)
+                            ]
+                            elements: {
+                                new uiButton {
+                                    text: "Top"
+                                    onclick: (btn uiButton*) {
+                                        
+                                    }
+                                },
+                                new uiButton {
+                                    text: "Reload"
+                                    onclick: (btn uiButton*) {
+                                        fb = <uiFileBrowser*>btn.window
+                                        fb._setPath(fb._pathHistory[fb._pathHistoryIndex], false)
+                                    }
+                                },
+                                new uiButton {
+                                    text: "<"
+                                    onclick: (btn uiButton*) {
+                                        fb = <uiFileBrowser*>btn.window
+                                        if fb._pathHistoryIndex == 0 {
+                                            return
+                                        }
+
+                                        fb._pathHistoryIndex--
+                                        fb._setPath(fb._pathHistory[fb._pathHistoryIndex], false)
+                                    }
+                                },
+                                new uiButton {
+                                    text: ">"
+                                    onclick: (btn uiButton*) {
+                                        fb = <uiFileBrowser*>btn.window
+                                        if fb._pathHistoryIndex + 1 >= len(fb._pathHistory) {
+                                            return
+                                        }
+
+                                        fb._pathHistoryIndex++
+                                        fb._setPath(fb._pathHistory[fb._pathHistoryIndex], false)
+                                    }
+                                }
+                            }
+
+                        }
+                    }
+                },
+                new uiBox {
+                    pos: [pixels(10), pixels(50)]
+                    size: [percents(100) - pixels(20), percents(100) - pixels(105)]
+
+                    elements: {
+                        new uiVerticalSeparator {
+                            size: [percents(100), percents(100)]
+                            separation: 200
+                            minSep: 200
+                            maxSep: 400
+                            fgColor: rgbColor{0,0,0,0}
+
+                            elements: {
+                                new uiBox {
+                                    size: [percents(100), percents(100)]
+
+                                    elements: {
+                                        new uiVerticalArray {
+                                            id: "shortcutsContainer"
+                                            size: [percents(100), percents(100)]
+                                        }
+                                    }
+                                },
+                                new uiBox {
+                                    size: [percents(100), percents(100)]
+                                    id: "tableContainer"
+                                    border: 1
+                                    radius: 6
+
+                                    elements: {
+                                        new uiTable {
+                                            border: 0
+                                            cellBorder: 1
+                                            id: "fileTable"
+
+                                            elements: {
+                                                new uiTableRow {
+                                                    id: "fileTableHeader"
+                                                    absolutePosition: true
+                                                    elements: {
+                                                        new uiButton {
+                                                            text: "Name"
+                                                            size: [percents(100).min((sizeOfElementById("tableContainer") - pixels(200))), pixels(20)]
+                                                            border: 0
+                                                            radius: 0
+                                                            onclick: (btn uiButton*) {
+                                                                fb = <uiFileBrowser*>btn.window
+                                                                if fb._sortBy == 0 {
+                                                                    fb._setFileSortOrder(fb._sortAscending == false)
+                                                                } else {
+                                                                    fb._setFileSortBy(0)
+                                                                }
+                                                            }
+                                                        },
+                                                        new uiButton {
+                                                            text: "Date"
+                                                            size: [percents(100).min(pixels(100)), pixels(20)]
+                                                            border: 0
+                                                            radius: 0
+                                                            onclick: (btn uiButton*) {
+                                                                fb = <uiFileBrowser*>btn.window
+                                                                if fb._sortBy == 1 {
+                                                                    fb._setFileSortOrder(fb._sortAscending == false)
+                                                                } else {
+                                                                    fb._setFileSortBy(1)
+                                                                }
+                                                            }
+                                                        },
+                                                        new uiButton {
+                                                            text: "Size"
+                                                            size: [percents(100).min(pixels(100)), pixels(20)]
+                                                            border: 0
+                                                            radius: 0
+                                                            onclick: (btn uiButton*) {
+                                                                fb = <uiFileBrowser*>btn.window
+                                                                if fb._sortBy == 2 {
+                                                                    fb._setFileSortOrder(fb._sortAscending == false)
+                                                                } else {
+                                                                    fb._setFileSortBy(2)
+                                                                }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                },
+                new uiBox {
+                    id: "formBar"
+                    size: [percents(100), pixels(55)]
+                    pos: [pixels(0), percents(100).basis(uiBasisEnd)]
+                    padding: [10, 10, 10, 10]
+
+                    elements: {
+                        new uiTextInput {
+                            text: "File name"
+                            id: "fileNameInput"
+                            size: [percents(50) - pixels(5), nullPos]
+
+                            onsubmit: (inp uiTextInput*) {
+                                fb = <uiFileBrowser*>inp.window
+                                path = fb._currentPath+"/"+arrToStr(inp.value)
+                                if fileExists(path) == false {
+                                    inp.invalid = true
+                                    return
+                                }
+                                path = absPath(path)
+
+                                if fb._extIndex != 0 && strHasSuffix(path, fb._extensions[fb._extIndex]) == false {
+                                    inp.invalid = true
+                                    return
+                                }
+
+
+                                inp.invalid = false
+                                i=0; for i < len(fb._res), i++ {
+                                    if fb._res[i] == path {
+                                        return
+                                    }
+                                }
+
+                                fb._res[len(fb._res)] = path
+                                fb._updateSelection()
+                            }
+                        },
+                        new uiSelectInput {
+                            text: "File type"
+                            id: "fileTypeInput"
+                            size: [percents(50) - pixels(10) - sizeOfElementById("formButtons"), nullPos]
+                            pos: [percents(50), nullPos]
+                            values: this._extensions
+                            index: 0
+
+                            onsubmit: (inp uiSelectInput*) {
+                                fb = <uiFileBrowser*>inp.window
+                                fb._setExtensionType(inp.index)
+                            }
+                        },
+                        new uiHorizontalArray {
+                            id: "formButtons"
+                            size: [percents(25), pixels(35)]
+                            pos: [percents(100).basis(uiBasisEnd), nullPos]
+                            spacing: 5
+                            
+                            elements: {
+                                new uiButton {
+                                    id: "validateButton"
+                                    text: validateBtnText
+                                    onclick: (btn uiButton*) {
+                                        fb = <uiFileBrowser*>btn.window
+                                        fb._validated = true
+                                        fb.close()
+                                    }
+                                },
+                                new uiButton {
+                                    text: "Cancel"
+                                    onclick: (btn uiButton*) {
+                                        btn.window.close()
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        })
+
+        this._updateFileTableHeader()fileTableHeader
+        this._setPath(getCurrentPath(), true)
+
+        homeFolder = cStrToBah(getenv("HOME"))
+        folders = listFiles(homeFolder)
+        shtcts = <uiVerticalArray*>this.find("shortcutsContainer")
+        i=0; for i < len(folders), i++ {
+            if folders[i][0] == '.' || isUpper(folders[i][0]) == false {
+                continue
+            }
+            path = homeFolder+"/"+folders[i]
+            if isFolder(path) == false {
+                continue
+            }
+
+            shtcts.addElementNoRedraw(new _uiFileBrowserShortcutButton {
+                path: path
+                text: folders[i]
+                size: [percents(100), pixels(30)]
+                borderColor: rgbColor{0,0,0,0}
+                bgColor: rgbColor{0,0,0,0}
+
+                onclick: (btn _uiFileBrowserShortcutButton*) {
+                    fb = <uiFileBrowser*>btn.window
+                    fb._setPath(btn.path, true)
+                }
+            })
+        }
+
+        validateButton = <uiButton*>this.find("validateButton")
+        validateButton.focusable = false
+
+        (<ui*>this).launch(width, height, "File Browser")
+        if this._validated {
+            return this._res
+        }
+
+        return null
+    }
+}
+
+_uiFileBrowserFileRowClicked(el _uiFileBrowserFileRow*, isDoubleClick bool) {
+    fb = <uiFileBrowser*>el.window
+
+    if el.isFolder && isDoubleClick {
+        fb._setPath(el.path, true)
+        return
+    }
+
+    if el.isFolder && fb.folders == false {
+        return
+    }
+
+    if el.isFolder == false && fb.files == false {
+        return
+    }
+
+    inp = <uiTextInput*>fb.find("fileNameInput")
+    tx = <uiText*>el.elements[0]
+    inp.setValue(strToArr(tx.text))
+
+    if fb.multiple == false {
+        clear(fb._res)
+        fb._res[0] = el.path
+        fb._updateSelection()
+        return
+    }
+
+    if fb.isKeyModifier(Key_SHIFT) && len(fb._res) != 0 {
+        selMin = 0
+        selMax = 0
+        //todo: shift select
+
+    } else if fb.isKeyModifier(Key_CTRL) {
+        found = false
+        i=0; for i < len(fb._res), i++ {
+            if fb._res[i] == el.path {
+                found = true
+                delete(fb._res, i)
+                break
+            }
+        }
+        if found == false {
+            fb._res[len(fb._res)] = el.path
+        }
+    } else {
+        clear(fb._res)
+        fb._res[0] = el.path
+    }
+
+    fb._updateSelection()
+}

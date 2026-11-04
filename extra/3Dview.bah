@@ -1,0 +1,616 @@
+//THIS IS STILL WORK IN PROGRESS
+
+#import "../ui.bah"
+
+#define sin(x float) float
+#define cos(x float) float
+#define floor(x float) float
+#define ceil(x float) float
+#define fmin(x float, y float) float
+#define fmax(x float, y float) float
+#define fabs(x float) float
+#define fminf(x float32, y float32) float32
+#define fmaxf(x float32, y float32) float32
+#define fabsf(x float32) float32
+
+min(x int, y int) int {
+    if x < y {
+        return x
+    }
+
+    return y
+}
+
+max(x int, y int) int {
+    if x > y {
+        return x
+    }
+
+    return y
+}
+
+_cross3(a [float,float,float], b [float,float,float]) [float, float, float] {
+    x = a[1]*b[2] - a[2]*b[1]
+    y = a[2]*b[0] - a[0]*b[2]
+    z = a[0]*b[1] - a[1]*b[0]
+    return [x, y, z]
+}
+
+_normalize3(a [float,float,float]) [float,float,float] {
+    l = sqrt(a[0]*a[0] + a[1]*a[1] + a[2]*a[2])
+    
+    r = [
+        a[0] / l,
+        a[1] / l,
+        a[2] / l
+    ]
+
+    return r
+}
+
+const __ui3dview_bytes_offsets = []float32 {
+    0.0, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0
+}
+
+_sub3(a [float,float,float], b [float,float,float]) [float, float, float] {
+    r = [0.0,0.0,0.0]
+    r[0] = a[0] - b[0]
+    r[1] = a[1] - b[1]
+    r[2] = a[2] - b[2]
+    return r
+}
+
+_dot3(a [float,float,float], b [float,float,float]) float {
+    x = a[0]*b[0]
+    y = a[1]*b[1]
+    z = a[2]*b[2]
+    return x + y + z
+}
+
+_rotateVert(p [float,float,float], og [float,float,float], rot [float,float,float]) [float,float,float] {
+    p[0] -= og[0]
+    p[1] -= og[1]
+    p[2] -= og[2]
+
+    cy = cos(rot[0])
+    sy = sin(rot[0])
+
+    cp = cos(rot[1])
+    sp = sin(rot[1])
+
+    cr = cos(rot[2])
+    sr = sin(rot[2])
+
+    x1 =  cy * p[0] - sy * p[2]
+    z1 =  sy * p[0] + cy * p[2]
+    y1 = p[1]
+
+    y2 = cp * y1 + sp * z1
+    z2 = 0.0-sp * y1 + cp * z1
+    x2 = x1
+
+    x3 = cr * x2 + sr * y2
+    y3 = 0.0-sr * x2 + cr * y2
+
+    return [x3,y3,z2]
+}
+
+struct ui3dviewTriangle {
+    a: [float,float,float]
+    b: [float,float,float]
+    c: [float,float,float]
+
+    color: rgbColor
+    
+    _d: float
+
+    _init() {
+        this.color = WHITE
+    }
+}
+
+#define _customDrawRequest3DModel(w window*, m int, r __graphicsDrawRequest*)
+
+struct ui3dviewModel {
+    position: [float,float,float]
+    rotation: [float,float,float]
+    triangles: []ui3dviewTriangle
+
+    sortTriangles(pos [float,float,float]) {
+
+        i=0; for i < len(this.triangles), i++ {
+
+            c = [0.0, 0.0, 0.0]
+
+            c[0] = this.triangles[i].a[0] + this.triangles[i].c[0] + this.triangles[i].b[0]
+            c[1] = this.triangles[i].a[1] + this.triangles[i].c[1] + this.triangles[i].b[1]
+            c[2] = this.triangles[i].a[2] + this.triangles[i].c[2] + this.triangles[i].b[2]
+
+            dx = pos[0] - (c[0] / 3.0)
+            dy = pos[1] - (c[1] / 3.0)
+            dz = pos[2] - (c[2] / 3.0)
+
+            this.triangles[i]._d = dx*dx + dy*dy + dz*dz
+        }
+
+        sortFunc = function(a ui3dviewTriangle*, b ui3dviewTriangle*) int {
+            if a._d < b._d {
+                return 1
+            }
+
+            return -1
+        }
+
+        qsort(cArr(this.triangles), len(this.triangles), sizeof(ui3dviewTriangle), sortFunc)
+    }
+
+    load(path str) {
+        fs = fileStream{}
+        fs.open(path, "r")
+        content = fs.readContent()
+        lines = strSplit(content, "\n")
+        fs.close()
+
+        v = []float
+
+        i=0; for i < len(lines), i++ {
+            if len(lines[i]) == 0 {
+                continue
+            }
+
+            if lines[i][0] == '#' {
+                continue
+            }
+
+            if strHasPrefix(lines[i], "v ") {
+                components = strSplit(lines[i], " ")
+                j=1; for j < len(components), j++ {
+                    v[len(v)] = strToFloat(components[j])
+                }
+            } else if strHasPrefix(lines[i], "f ") {
+                components = strSplit(lines[i], " ")
+                tri = ui3dviewTriangle {}
+                j=1; for j < len(components), j++ {
+                    subComp = strSplit(components[j], "/")
+                    if j == 1 {
+                        ind = (strToInt(subComp[0]) - 1) * 3
+                        tri.a[0] = v[ind]
+                        tri.a[1] = v[ind + 1]
+                        tri.a[2] = v[ind + 2]
+                    } else if j == 2 {
+                        ind = (strToInt(subComp[0]) - 1) * 3
+                        tri.b[0] = v[ind]
+                        tri.b[1] = v[ind + 1]
+                        tri.b[2] = v[ind + 2]
+                    } else if j == 3 {
+                        ind = (strToInt(subComp[0]) - 1) * 3
+                        tri.c[0] = v[ind]
+                        tri.c[1] = v[ind + 1]
+                        tri.c[2] = v[ind + 2]
+                    }
+                }
+                this.triangles[len(this.triangles)] = tri
+            }
+        }
+    }
+}
+
+struct ui3Dview extend uiElement {
+    camPos: [float,float,float] //x, y, z
+    camRot: [float,float,float] //yaw, pitch, roll
+    camFocal: float
+
+    models: []ui3dviewModel*
+
+    zBuff: []float32
+    _dimensions: [int,int]
+    _cx: float
+    _cy: float
+    _p: [int,int]
+    _alphas: [][]uint
+    _triangles: []ui3dviewTriangle
+
+    _worldToCam(p [float,float,float]) [float,float,float] {
+        p[0] -= this.camPos[0]
+        p[1] -= this.camPos[1]
+        p[2] -= this.camPos[2]
+
+        cy = cos(this.camRot[0])
+        sy = sin(this.camRot[0])
+
+        cp = cos(this.camRot[1])
+        sp = sin(this.camRot[1])
+
+        cr = cos(this.camRot[2])
+        sr = sin(this.camRot[2])
+
+        x1 =  cy * p[0] - sy * p[2]
+        z1 =  sy * p[0] + cy * p[2]
+        y1 = p[1]
+
+        y2 = cp * y1 + sp * z1
+        z2 = 0.0-sp * y1 + cp * z1
+        x2 = x1
+
+        x3 = cr * x2 + sr * y2
+        y3 = 0.0-sr * x2 + cr * y2
+
+        return [x3,y3,z2]
+    }
+
+    _project(p [float,float,float]) [float32,float32] {
+        x = this._cx + this.camFocal * p[0] / p[2]
+        y = this._cy - this.camFocal * p[1] / p[2]
+        return [<float32>x, <float32>y]
+    }
+
+    _edge(a [float32,float32], b [float32,float32], p [float32,float32]) float32 {
+        x1 = (p[0] - a[0])
+        y1 = (b[1] - a[1])
+        y2 = (p[1] - a[1])
+        x2 = (b[0] - a[0])
+        return x1 * y1 - y2 * x2
+    }
+
+    _calcTriangleBounds(a [float,float,float], b [float,float,float], c [float,float,float]) [int,int,int,int] {
+        a = this._worldToCam(a)
+        b = this._worldToCam(b)
+        c = this._worldToCam(c)
+
+        pa = this._project(a)
+        pb = this._project(b)
+        pc = this._project(c)
+
+        min_x = <int>fmin(pa[0], fmin(pb[0], pc[0])) + this._p[0]
+        max_x = <int>fmax(pa[0], fmax(pb[0], pc[0])) + this._p[0]
+        min_y = <int>fmin(pa[1], fmin(pb[1], pc[1])) + this._p[1]
+        max_y = <int>fmax(pa[1], fmax(pb[1], pc[1])) + this._p[1]
+
+        return [min_x, min_y, max_x, max_y]
+    }
+
+    drawTriangle(a [float,float,float], b [float,float,float], c [float,float,float], color rgbColor, m int) bool {
+        a = this._worldToCam(a)
+        b = this._worldToCam(b)
+        c = this._worldToCam(c)
+
+        if a[2] < 0.01 || b[2] < 0.01 || c[2] < 0.01 {
+            return false
+        }
+
+        n = _cross3(_sub3(b, a), _sub3(c, a))
+        to_camera =[0.0-a[0], 0.0-a[1], 0.0-a[2]]
+
+        if _dot3(n, to_camera) <= 0.0 {
+            return false
+        }
+
+        normN = _normalize3(n)
+
+        light = [0.0, 1.0, 0.0]
+        ndotl = _dot3(normN, light)
+        if ndotl < 0.0 {
+            ndotl = 0.0
+        }
+
+        lum = 0.5 + 0.5 * ndotl
+        color = color.lum(<int>(255.0 * lum))
+
+        pa = this._project(a)
+        pb = this._project(b)
+        pc = this._project(c)
+
+        min_x = (<int>fminf(pa[0], fminf(pb[0], pc[0])) + this._p[0]) - 1
+        max_x = (<int>fmaxf(pa[0], fmaxf(pb[0], pc[0])) + this._p[0]) + 1
+        min_y = (<int>fminf(pa[1], fminf(pb[1], pc[1])) + this._p[1]) - 1
+        max_y = (<int>fmaxf(pa[1], fmaxf(pb[1], pc[1])) + this._p[1]) + 1
+
+        area = this._edge(pa, pb, pc)
+
+        if fabsf(area) < 0.0001 {
+            return false
+        }
+        
+        if this.window.scissor[0] {
+            if min_x < this.window.scissor[1] {
+                min_x = this.window.scissor[1]
+            }
+
+            if min_y < this.window.scissor[2] {
+                min_y = this.window.scissor[2]
+            }
+
+            if max_x >= this.window.scissor[3] {
+                max_x = this.window.scissor[3] - 1
+            }
+
+            if max_y >= this.window.scissor[4] {
+                max_y = this.window.scissor[4] - 1
+            }
+        }
+
+        if min_x < 0 {
+            min_x = 0
+        }
+
+        if min_y < 0 {
+            min_y = 0
+        }
+
+        if max_x >= this.window.width {
+            max_x = this.window.width - 1
+        }
+
+        if max_y >= this.window.height {
+            max_y = this.window.height - 1
+        }
+
+        if max_x < min_x || max_y < min_y {
+            return false
+        }
+
+        iza = <float32>(1.0 / a[2])
+        izb = <float32>(1.0 / b[2])
+        izc = <float32>(1.0 / c[2])
+
+        // maxIz = fmaxf(iza, fmaxf(izb, izc))
+        // valid = false
+
+        // $vbroadcastss(maxIz, $ymm0)
+        // y=min_y; for y <= max_y, y++ {
+        //     row = y * this._dimensions[0]
+        //     x=min_x
+        //     for x <= max_x - 8, x += 7 {
+        //         $movq(&this.zBuff[row + x], $rax)
+        //         $vmovups(*$rax, $ymm1)
+        //         $vcmpps(1, $ymm1, $ymm0, $ymm2)
+        //         $vmovmskps($ymm2, $eax)
+        //         r = <byte>$al
+
+        //         valid = r != 0
+
+        //         if valid {
+        //             break
+        //         }
+        //     }
+
+        //     for x <= max_x, x++ {
+        //         bMin = this.zBuff[row + x]
+        //         if maxIz > bMin {
+        //             valid = true
+        //             break
+        //         }
+        //     }
+        // }
+
+        // if valid == false {
+        //     return false
+        // }
+
+        alpha = this._alphas[m]
+
+        dwa = <float32>((pc[1] - pb[1]) / area)
+        dwb = <float32>((pa[1] - pc[1]) / area)
+        dwc = <float32>((pb[1] - pa[1]) / area)
+
+        eightf = <float32>8.0
+
+        nbDrawers = __graphicsNbDrawers+1
+
+        startY = min_y / nbDrawers
+        startY *= nbDrawers
+        startY += m
+
+        y = startY; for y <= max_y, y += nbDrawers {
+            x = min_x
+            p = [<float32>x + <float32>0.5, <float32>y + <float32>0.5]
+
+            x1 = p[0] - pb[0]
+            y1 = pc[1] - pb[1]
+            y2 = p[1]  - pb[1]
+            x2 = pc[0] - pb[0]
+
+            wa0 = x1 * y1 - y2 * x2
+            wa0 /= area
+
+            x1 = p[0]  - pc[0]
+            y1 = pa[1] - pc[1]
+            y2 = p[1]  - pc[1]
+            x2 = pa[0] - pc[0]
+            wb0 = x1 * y1 - y2 * x2
+            wb0 /= area
+
+            x1 = p[0]  - pa[0]
+            y1 = pb[1] - pa[1]
+            y2 = p[1]  - pa[1]
+            x2 = pb[0] - pa[0]
+            wc0 = x1 * y1 - y2 * x2
+            wc0 /= area
+
+            row = y * this._dimensions[0]
+
+            $vbroadcastss(wa0, $ymm0)
+            $vbroadcastss(wb0, $ymm1)
+            $vbroadcastss(wc0, $ymm2)
+
+            $vbroadcastss(dwa, $ymm4)
+            $vbroadcastss(dwb, $ymm5)
+            $vbroadcastss(dwc, $ymm6)
+
+            $vbroadcastss(iza, $ymm7)
+            $vbroadcastss(izb, $ymm8)
+            $vbroadcastss(izc, $ymm9)
+
+            $vxorps($ymm10, $ymm10, $ymm10)
+            $movq((<Bah_Array_Type*>__ui3dview_bytes_offsets).data, $rax)
+            $vmovups(*$rax, $ymm3)
+            
+            for max_x - x >= 8, x += 8 {
+                currZBuff = &this.zBuff[row + x]
+
+                $vmulps($ymm3, $ymm4, $ymm11)
+                $vaddps($ymm0, $ymm11, $ymm11)
+
+                $vmulps($ymm5, $ymm3, $ymm12)
+                $vaddps($ymm1, $ymm12, $ymm12)
+
+                $vmulps($ymm6, $ymm3, $ymm13)
+                $vaddps($ymm2, $ymm13, $ymm13)
+
+                $vcmpps(29, $ymm10, $ymm11, $ymm14)
+                $vcmpps(29, $ymm10, $ymm12, $ymm15)
+                $vandps($ymm15, $ymm14, $ymm14)
+
+                $vcmpps(29, $ymm10, $ymm13, $ymm15)
+                $vandps($ymm15, $ymm14, $ymm14)
+
+                $vmulps($ymm7, $ymm11, $ymm15)
+                $vmulps($ymm8, $ymm12, $ymm11)
+                $vaddps($ymm11, $ymm15, $ymm15)
+                $vmulps($ymm9, $ymm13, $ymm11)
+                $vaddps($ymm11, $ymm15, $ymm15)
+
+                $movq(currZBuff, $rax)
+                $vmovups(*$rax, $ymm11)
+
+                $vcmpps(30, $ymm11, $ymm15, $ymm11)
+                $vandps($ymm11, $ymm14, $ymm14)
+
+                $movq(currZBuff, $rax)
+                $vmaskmovps($ymm15, $ymm14, *$rax)
+
+                $vmovmskps($ymm14, $rax)
+                mask = <int>$rax
+
+
+                alphaMask = <uint>((mask & 1) != 0) * 255
+                alphaMask += <uint>((mask & 2) != 0) * 255 << 8
+                alphaMask += <uint>((mask & 4) != 0) * 255 << 16
+                alphaMask += <uint>((mask & 8) != 0) * 255 << 24
+                alphaMask += <uint>((mask & 16) != 0) * 255 << 32
+                alphaMask += <uint>((mask & 32) != 0) * 255 << 40
+                alphaMask += <uint>((mask & 64) != 0) * 255 << 48
+                alphaMask += <uint>((mask & 128) != 0) * 255 << 56
+                alpha[(x - min_x)/8] = alphaMask
+
+                $vbroadcastss(eightf, $ymm11)
+                $vmulps($ymm4, $ymm11, $ymm11)
+                $vaddps($ymm11, $ymm0, $ymm0)
+
+                $vbroadcastss(eightf, $ymm11)
+                $vmulps($ymm5, $ymm11, $ymm11)
+                $vaddps($ymm11, $ymm1, $ymm1)
+
+                $vbroadcastss(eightf, $ymm11)
+                $vmulps($ymm6, $ymm11, $ymm11)
+                $vaddps($ymm11, $ymm2, $ymm2)
+            }
+
+            this.window._scanLineFromAlphaBuffer([min_x, y], cArr(alpha), x - min_x, color)
+
+            for x <= max_x, x++ {
+                nx = <float32>(x - min_x)
+
+                wa = wa0 + nx * dwa
+                wb = wb0 + nx * dwb
+                wc = wc0 + nx * dwc
+
+                if wa < 0.0 || wb < 0.0 || wc < 0.0 {
+                    continue
+                }
+
+                inv_z = wa * iza 
+                inv_z += wb * izb
+                inv_z += wc * izc
+                index = y * this._dimensions[0] + x
+
+                if (inv_z > this.zBuff[index]) {
+                    this.zBuff[index] = inv_z
+                    this.window.setPixel([x,y], color)
+                }
+            }
+        }
+
+        return true
+    }
+
+    drawModel(model ui3dviewModel*) {
+        pos = this.getPosition()
+        size = this.getSize()
+
+         i=0; for i < len(model.triangles), i++ {
+            t = model.triangles[i]
+            t.a = _rotateVert(t.a, [0.0, 0.0, 0.0], model.rotation)
+            t.b = _rotateVert(t.b, [0.0, 0.0, 0.0], model.rotation)
+            t.c = _rotateVert(t.c, [0.0, 0.0, 0.0], model.rotation)
+            t.a[0] += model.position[0]
+            t.b[0] += model.position[0]
+            t.c[0] += model.position[0]
+            t.a[1] += model.position[1]
+            t.b[1] += model.position[1]
+            t.c[1] += model.position[1]
+            t.a[2] += model.position[2]
+            t.b[2] += model.position[2]
+            t.c[2] += model.position[2]
+
+            this._triangles[i] = t
+        }
+
+
+        req = __graphicsDrawRequest {
+            type: __graphicsDrawRequestTypeCustom
+            from: pos
+            to: [pos[0] + size[0], pos[1] + size[1]]
+            buff: this
+            buff2: model
+            callback: _customDrawRequest3DModel
+        }
+        this.window.__drawRequest(req)
+    }
+
+    draw(w ui*) {
+        pos = this.getPosition()
+        size = this.getSize()
+
+        this._cx = <float>(size[0] / 2)
+        this._cy = <float>(size[1] / 2)
+        this._p = pos
+        this._dimensions = size
+
+        zLen = size[0] * size[1]
+        
+        if zLen != len(this.zBuff) {
+            allocateArray(this.zBuff, zLen)
+        } else {
+            memset(cArr(this.zBuff), 0 , zLen * 4)
+        }
+
+        i=0; for i < len(this.models), i++ {
+            this.drawModel(this.models[i])
+        }
+    }
+
+    events(evnt uint32) {
+
+    }
+
+    _init() {
+        this._draw = this.draw
+        this._events = this.events
+        this.camFocal = 400.0
+
+        i=0; for i < __graphicsNbDrawers+1, i++ {
+            this._alphas[i] = []uint
+        }
+    }
+}
+
+_customDrawRequest3DModel(w window*, m int, r __graphicsDrawRequest*) {
+    ui3dv = <ui3Dview*>r.buff
+    model = <ui3dviewModel*>r.buff2
+
+    i=0; for i < len(ui3dv._triangles), i++ {
+        t = ui3dv._triangles[i]
+        ui3dv.drawTriangle(t.a, t.b, t.c, t.color, m)
+    }
+}

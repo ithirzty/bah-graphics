@@ -212,7 +212,9 @@ struct uiTabs extend uiElement {
         this._draw = this.draw
         this._events = this.events
 
-        tabsArray = new uiHorizontalArray {}
+        tabsArray = new uiHorizontalArray {
+            dynamicSize: true
+        }
 
         this.addElement(new uiBox {
             size: [percents(100), pixels(24)]

@@ -1,0 +1,239 @@
+// Bindings automatically generated
+// using https://github.com/ithirzty/ctobah
+
+#cLib "lgif"
+
+// Original file: /usr/include/gif_lib.h
+// Bindings of exclusively: /usr/include
+
+//Location: /usr/include/gif_lib.h:40
+struct GifColorType {
+	Red: byte
+	Green: byte
+	Blue: byte
+}
+
+//Location: /usr/include/gif_lib.h:44
+struct ColorMapObject {
+	ColorCount: int32
+	BitsPerPixel: int32
+	SortFlag: bool
+	Colors: GifColorType*
+}
+
+//Location: /usr/include/gif_lib.h:51
+struct GifImageDesc {
+	Left: int32
+	Top: int32
+	Width: int32
+	Height: int32
+	Interlace: bool
+	ColorMap: ColorMapObject*
+}
+
+//Location: /usr/include/gif_lib.h:57
+struct ExtensionBlock {
+	ByteCount: int32
+	Bytes: byte*
+	Function: int32
+}
+
+//Location: /usr/include/gif_lib.h:68
+struct SavedImage {
+	ImageDesc: GifImageDesc
+	RasterBits: byte*
+	ExtensionBlockCount: int32
+	ExtensionBlocks: ExtensionBlock*
+}
+
+//Location: /usr/include/gif_lib.h:75
+struct GifFileType {
+	SWidth: int32
+	SHeight: int32
+	SColorResolution: int32
+	SBackGroundColor: int32
+	AspectByte: byte
+	SColorMap: ColorMapObject*
+	ImageCount: int32
+	Image: GifImageDesc
+	SavedImages: SavedImage*
+	ExtensionBlockCount: int32
+	ExtensionBlocks: ExtensionBlock*
+	Error: int32
+	UserData: ptr
+	Private: ptr
+}
+
+const UNDEFINED_RECORD_TYPE = 0
+const SCREEN_DESC_RECORD_TYPE = 1
+const IMAGE_DESC_RECORD_TYPE = 2
+const EXTENSION_RECORD_TYPE = 3
+const TERMINATE_RECORD_TYPE = 4
+
+//Location: /usr/include/gif_lib.h:113
+struct GraphicsControlBlock {
+	DisposalMode: int32
+	UserInputFlag: bool
+	DelayTime: int32
+	TransparentColor: int32
+}
+
+//Location: /usr/include/gif_lib.h:130
+#define EGifOpenFileName(GifFileName char*, GifTestExistence bool, Error int32*) GifFileType*
+
+//Location: /usr/include/gif_lib.h:132
+#define EGifOpenFileHandle(GifFileHandle int32, Error int32*) GifFileType*
+
+//Location: /usr/include/gif_lib.h:133
+#define EGifOpen(userPtr ptr, writeFunc function(GifFileType*, byte*, int32) int32, Error int32*) GifFileType*
+
+//Location: /usr/include/gif_lib.h:134
+#define EGifSpew(GifFile GifFileType*, ErrorCode int32*) int32
+
+//Location: /usr/include/gif_lib.h:135
+#define EGifGetGifVersion(GifFile GifFileType*) char*
+
+//Location: /usr/include/gif_lib.h:136
+#define EGifCloseFile(GifFile GifFileType*, ErrorCode int32*) int32
+
+//Location: /usr/include/gif_lib.h:149
+#define EGifPutScreenDesc(GifFile GifFileType*, GifWidth int32, GifHeight int32, GifColorRes int32, GifBackGround int32, GifColorMap ColorMapObject*) int32
+
+//Location: /usr/include/gif_lib.h:153
+#define EGifPutImageDesc(GifFile GifFileType*, GifLeft int32, GifTop int32, GifWidth int32, GifHeight int32, GifInterlace bool, GifColorMap ColorMapObject*) int32
+
+//Location: /usr/include/gif_lib.h:157
+#define EGifSetGifVersion(GifFile GifFileType*, gif89 bool)
+
+//Location: /usr/include/gif_lib.h:158
+#define EGifPutLine(GifFile GifFileType*, GifLine byte*, GifLineLen int32) int32
+
+//Location: /usr/include/gif_lib.h:159
+#define EGifPutPixel(GifFile GifFileType*, GifPixel byte) int32
+
+//Location: /usr/include/gif_lib.h:160
+#define EGifPutComment(GifFile GifFileType*, GifComment char*) int32
+
+//Location: /usr/include/gif_lib.h:161
+#define EGifPutExtensionLeader(GifFile GifFileType*, GifExtCode int32) int32
+
+//Location: /usr/include/gif_lib.h:162
+#define EGifPutExtensionBlock(GifFile GifFileType*, GifExtLen int32, GifExtension ptr) int32
+
+//Location: /usr/include/gif_lib.h:164
+#define EGifPutExtensionTrailer(GifFile GifFileType*) int32
+
+//Location: /usr/include/gif_lib.h:165
+#define EGifPutExtension(GifFile GifFileType*, GifExtCode int32, GifExtLen int32, GifExtension ptr) int32
+
+//Location: /usr/include/gif_lib.h:167
+#define EGifPutCode(GifFile GifFileType*, GifCodeSize int32, GifCodeBlock byte*) int32
+
+//Location: /usr/include/gif_lib.h:169
+#define EGifPutCodeNext(GifFile GifFileType*, GifCodeBlock byte*) int32
+
+//Location: /usr/include/gif_lib.h:176
+#define DGifOpenFileName(GifFileName char*, Error int32*) GifFileType*
+
+//Location: /usr/include/gif_lib.h:177
+#define DGifOpenFileHandle(GifFileHandle int32, Error int32*) GifFileType*
+
+//Location: /usr/include/gif_lib.h:178
+#define DGifSlurp(GifFile GifFileType*) int32
+
+//Location: /usr/include/gif_lib.h:179
+#define DGifOpen(userPtr ptr, readFunc function(GifFileType*, byte*, int32) int32, Error int32*) GifFileType*
+
+//Location: /usr/include/gif_lib.h:181
+#define DGifCloseFile(GifFile GifFileType*, ErrorCode int32*) int32
+
+//Location: /usr/include/gif_lib.h:199
+#define DGifGetScreenDesc(GifFile GifFileType*) int32
+
+//Location: /usr/include/gif_lib.h:200
+#define DGifGetRecordType(GifFile GifFileType*, GifType int32*) int32
+
+//Location: /usr/include/gif_lib.h:201
+#define DGifGetImageHeader(GifFile GifFileType*) int32
+
+//Location: /usr/include/gif_lib.h:202
+#define DGifGetImageDesc(GifFile GifFileType*) int32
+
+//Location: /usr/include/gif_lib.h:203
+#define DGifGetLine(GifFile GifFileType*, GifLine byte*, GifLineLen int32) int32
+
+//Location: /usr/include/gif_lib.h:204
+#define DGifGetPixel(GifFile GifFileType*, GifPixel byte) int32
+
+//Location: /usr/include/gif_lib.h:205
+#define DGifGetExtension(GifFile GifFileType*, GifExtCode int32*, GifExtension byte**) int32
+
+//Location: /usr/include/gif_lib.h:207
+#define DGifGetExtensionNext(GifFile GifFileType*, GifExtension byte**) int32
+
+//Location: /usr/include/gif_lib.h:208
+#define DGifGetCode(GifFile GifFileType*, GifCodeSize int32*, GifCodeBlock byte**) int32
+
+//Location: /usr/include/gif_lib.h:210
+#define DGifGetCodeNext(GifFile GifFileType*, GifCodeBlock byte**) int32
+
+//Location: /usr/include/gif_lib.h:211
+#define DGifGetLZCodes(GifFile GifFileType*, GifCode int32*) int32
+
+//Location: /usr/include/gif_lib.h:212
+#define DGifGetGifVersion(GifFile GifFileType*) char*
+
+//Location: /usr/include/gif_lib.h:217
+#define GifErrorString(ErrorCode int32) char*
+
+//Location: /usr/include/gif_lib.h:228
+#define GifMakeMapObject(ColorCount int32, ColorMap GifColorType*) ColorMapObject*
+
+//Location: /usr/include/gif_lib.h:230
+#define GifFreeMapObject(Object ColorMapObject*)
+
+//Location: /usr/include/gif_lib.h:231
+#define GifUnionColorMap(ColorIn1 ColorMapObject*, ColorIn2 ColorMapObject*, ColorTransIn2 buffer:0) ColorMapObject*
+
+//Location: /usr/include/gif_lib.h:234
+#define GifBitSize(n int32) int32
+
+//Location: /usr/include/gif_lib.h:240
+#define GifApplyTranslation(Image SavedImage*, Translation buffer:0)
+
+//Location: /usr/include/gif_lib.h:242
+#define GifAddExtensionBlock(ExtensionBlock_Count int32*, ExtensionBlocks ExtensionBlock**, Function int32, Len uint32, ExtData buffer:0) int32
+
+//Location: /usr/include/gif_lib.h:245
+#define GifFreeExtensions(ExtensionBlock_Count int32*, ExtensionBlocks ExtensionBlock**)
+
+//Location: /usr/include/gif_lib.h:247
+#define GifMakeSavedImage(GifFile GifFileType*, CopyFrom SavedImage*) SavedImage*
+
+//Location: /usr/include/gif_lib.h:249
+#define GifFreeSavedImages(GifFile GifFileType*)
+
+//Location: /usr/include/gif_lib.h:255
+#define DGifExtensionToGCB(GifExtensionLength uint, GifExtension byte*, GCB GraphicsControlBlock*) int32
+
+//Location: /usr/include/gif_lib.h:258
+#define EGifGCBToExtension(GCB GraphicsControlBlock*, GifExtension byte*) uint
+
+//Location: /usr/include/gif_lib.h:261
+#define DGifSavedExtensionToGCB(GifFile GifFileType*, ImageIndex int32, GCB GraphicsControlBlock*) int32
+
+//Location: /usr/include/gif_lib.h:263
+#define EGifGCBToSavedExtension(GCB GraphicsControlBlock*, GifFile GifFileType*, ImageIndex int32) int32
+
+//Location: /usr/include/gif_lib.h:274
+#define GifDrawText8x8(Image SavedImage*, x int32, y int32, legend char*, color int32)
+
+//Location: /usr/include/gif_lib.h:277
+#define GifDrawBox(Image SavedImage*, x int32, y int32, w int32, d int32, color int32)
+
+//Location: /usr/include/gif_lib.h:280
+#define GifDrawRectangle(Image SavedImage*, x int32, y int32, w int32, d int32, color int32)
+
+//Location: /usr/include/gif_lib.h:283
+#define GifDrawBoxedText8x8(Image SavedImage*, x int32, y int32, legend char*, border int32, bg int32, fg int32)
+

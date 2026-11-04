@@ -199,7 +199,6 @@ struct _uiBoxScrollbar extend uiElement {
 }
 
 struct uiBox extend uiElement {
-    scrollable: bool = true
     scrollBars: [uiElement*,uiElement*]
     radius: int = 0
     border: int = 0

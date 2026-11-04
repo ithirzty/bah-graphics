@@ -4,9 +4,13 @@
 
 struct uiImage extend uiElement {
     image: image*
+    paused: bool
     _buf: []rgbColor
+    _bufView: Bah_Array_Type
     _size: [int,int]
     _currPath: str
+    _currentFrame: float
+    _lastFrame: int
 
     draw(w ui*) {
 
@@ -17,33 +21,73 @@ struct uiImage extend uiElement {
         pos = this.getPosition()
         size = this.getSize()
 
+        imageSize = size[0] * size[1]
+
+        if imageSize <= 0 {
+            return
+        }
+
         if size[0] != this._size[0] || size[1] != this._size[1] || this._currPath != this.image.path {
+            this._currentFrame = 0.0
             this._currPath = this.image.path
             this._size = size
             if size[0] == this.image.width && size[1] == this.image.height {
                 this._buf = this.image.buf
             } else {
-                if this._buf = this.image.buf {
+                if this._buf == this.image.buf {
                     this._buf = []rgbColor
                 } else {
                     clear(this._buf)
                 }
 
-                allocateArray(this._buf, size[0] * size[1])
+                allocateArray(this._buf, size[0] * size[1] * this.image.nbImages)
 
                 ratio = [this.image.width / size[0]]
+                fromSize = this.image.width * this.image.height
 
-                y=0; for y < size[1], y++ {
-                    iy = (this.image.height * y) / size[1]
-                    x = 0; for x < size[0], x++ {
-                        ix = (this.image.width * x) / size[0]
-                        this._buf[y * size[0] + x] = this.image.buf[iy * this.image.width + ix]
+                i=0; for i < this.image.nbImages, i++ {
+                    imgInd = i * imageSize
+                    imgFromInd = i * fromSize
+                    y=0; for y < size[1], y++ {
+                        iy = (this.image.height * y) / size[1]
+                        x = 0; for x < size[0], x++ {
+                            ix = (this.image.width * x) / size[0]
+                            this._buf[imgInd + y * size[0] + x] = this.image.buf[imgFromInd + iy * this.image.width + ix]
+                        }
                     }
                 }
             }
         }
 
-        w.drawRectImage(pos, size, this._buf)
+
+        if this.image.nbImages > 1 {
+            cf = <int>this._currentFrame
+            this._bufView = Bah_Array_Type {
+                elemSize: sizeof(rgbColor)
+                length: imageSize
+                data: <ptr>(<uint>cArr(this._buf) + cf * imageSize * sizeof(rgbColor))
+            }
+            w.drawRectImage(pos, size, <[]rgbColor>&this._bufView)
+
+            now = getTimeUnix()
+            delta = <float>(now - this._lastFrame) / 1000000.0
+            if this._lastFrame == 0 {
+                delta = 0.0
+            }
+            this._lastFrame = now
+
+            if this.paused == false {
+                this._currentFrame += delta / <float>this.image.imageDelay
+                fnbi = <float>this.image.nbImages
+                overflowAmmount = this._currentFrame / fnbi
+                if overflowAmmount >= 1.0 {
+                    this._currentFrame -= overflowAmmount * fnbi
+                }
+                this.redrawIn(this.image.imageDelay)
+            }
+        } else {
+            w.drawRectImage(pos, size, this._buf)
+        }
 
     }
 

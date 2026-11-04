@@ -199,7 +199,7 @@ loadPreviewImages() {
     currPath = currentPath
     i=0; for i < len(fileList.elements), i++ {
         elem = <uiBoxFolder*>fileList.elements[i]
-        if strHasSuffix(elem.fileURI, ".png") || strHasSuffix(elem.fileURI, ".jpg") || strHasSuffix(elem.fileURI, ".jpeg") || strHasSuffix(elem.fileURI, ".PNG") || strHasSuffix(elem.fileURI, ".JPG") || strHasSuffix(elem.fileURI, ".JPEG") {
+        if strHasSuffix(elem.fileURI, ".png") || strHasSuffix(elem.fileURI, ".gif") strHasSuffix(elem.fileURI, ".GIF") || strHasSuffix(elem.fileURI, ".jpg") || strHasSuffix(elem.fileURI, ".jpeg") || strHasSuffix(elem.fileURI, ".PNG") || strHasSuffix(elem.fileURI, ".JPG") || strHasSuffix(elem.fileURI, ".JPEG") {
             prevImage = new image
             if prevImage.load(elem.fileURI) {
                 if currPath != currentPath {
@@ -306,7 +306,9 @@ setPath(path str, isNewEntry bool) {
 
     files = listFiles(path) //fetch all files inside the directory
 
-    clear(fileList.elements) //remove all file element from the curent view
+    for len(fileList.elements) != 0 {
+        fileList.removeChild(0)
+    }
     fileList.parent.offsets[1] = 0 //scroll to the top of the file list
     //This sets the parent offset as the fileList is uiVerticalGridArray which is not scrollable
     //as it grows dynamically. The scrollbar actually belongs to its parent (uiBox). 
@@ -420,6 +422,7 @@ main(args []str) int {
                     },
                     new uiHorizontalArray {
                         id: "historyBtns"
+                        dynamicSize: true
                         spacing: 10 //10px spacing between buttons
                         pos: [
                             percents(100).basis(uiBasisEnd), //make it stick to the right of the box

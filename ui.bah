@@ -11,6 +11,7 @@
 #import "./elements/separators.bah"
 #import "./elements/tabs.bah"
 #import "./elements/image.bah"
+#import "./elements/table.bah"
 
 __uiGetSystemColors() {
     fs = fileStream{}

@@ -125,6 +125,11 @@ struct uiButton extend uiElement {
 
     }
 
+    setTextNoResize(text str) {
+        this.text = text
+        this._lastText = text
+    }
+
     _init() {
         this._events = this.events
         this._draw = this.draw

@@ -56,7 +56,7 @@ struct uiBorderlessWindow extend window {
         this.height = height
         screen_number = <int32>0
         this.connection = xcb_connect(null, &screen_number);
-        if (xcb_connection_has_error(this.connection)) {
+        if xcb_connection_has_error(this.connection) != 0 {
             xcb_disconnect(this.connection)
             return
         }
@@ -322,6 +322,16 @@ struct ui extend window {
 
     threadId: pthread_t
     previousThreadId: pthread_t
+
+    fullRedraw() {
+        guarded = __uiThreadGuard(this)
+        this.alreadyDrawn = false
+        this.needsRedraw = true
+        
+        if guarded {
+            __uiReturnThreadGuard(this)
+        }
+    }
 
     _init() {
         this.threadId = currentThread()
@@ -1016,6 +1026,10 @@ _uiElementRecusriveCollide(elem uiElement*, pos [int,int]) uiElement* {
 }
 
 __ui_filterIsElemScrollableV(elem uiElement*) bool {
+    if elem.scrollable == false {
+        return false
+    }
+
     size = elem.getSize()
     
     innerSize = elem.getInnerSize()
@@ -1024,6 +1038,10 @@ __ui_filterIsElemScrollableV(elem uiElement*) bool {
 }
 
 __ui_filterIsElemScrollableH(elem uiElement*) bool {
+    if elem.scrollable == false {
+        return false
+    }
+    
     size = elem.getSize()
     
     innerSize = elem.getInnerSize()
