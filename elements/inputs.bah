@@ -196,7 +196,7 @@ struct uiTextInput extend uiElement {
 
                 } else if c == Char_Left_CTRL || c == Char_Right_CTRL {
 
-                } else if c == Char_tab || c == Char_shit_tab {
+                } else if c == Char_tab || c == Char_shift_tab {
                     ui = <ui*>this.window
                     i=0; for i < len(ui.elements), i++ {
                         if ui.elements[i] == this {

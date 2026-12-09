@@ -23,5 +23,5 @@ const Char_enter       = 65293
 const Char_Left_CTRL   = 65507
 const Char_Right_CTRL  = 65508
 const Char_tab         = 65289
-const Char_shit_tab    = 65056
+const Char_shift_tab    = 65056
 const Char_caps_lock   = 65509

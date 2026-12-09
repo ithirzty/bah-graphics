@@ -35,6 +35,7 @@ __ui_current_pos_fetch_id = 0
 
 #define __uiRedrawElement(ui window*, elem ptr, drawType int)
 #define __uiRedrawElementDelayed(ui window*, elem ptr, ms uint)
+#define __uiAddCallbackToElement(ui window*, elem ptr, callback function(ptr, ptr), arg ptr, ms uint)
 #define __uiThreadGuard(win window*) bool
 #define __uiReturnThreadGuard(elem ptr)
 
@@ -72,6 +73,7 @@ struct uiElement {
     id: str = ""
     fileURI: str
     lastDraw: int
+    altText: str
     
     _cached_pos: [int,int]
     _cached_size: [int,int]
@@ -88,6 +90,7 @@ struct uiElement {
     maskHash: int
 
     toRemove: bool
+    hasBeenRemoved: bool
 
     hovered: bool
     clicked: bool
@@ -275,12 +278,13 @@ struct uiElement {
         if this.getSizeFromChild != null {
             return this.getSizeFromChild(child)
         }
-        return this.getSize()
+        return this._getSize()
     }
 
     remove() {
         guarded = __uiThreadGuard(this.window)
         this.toRemove = true
+        this.hasBeenRemoved = false
         if guarded {
             __uiReturnThreadGuard(this.window)
         }
@@ -290,6 +294,8 @@ struct uiElement {
         guarded = __uiThreadGuard(this.window)
         if index < len(this.elements) {
             this.elements[index].toRemove = true
+            this.elements[index].hasBeenRemoved = true
+
             delete(this.elements, index)
         }
         this._valid_inner_size = false
@@ -337,6 +343,7 @@ struct uiElement {
         guarded = __uiThreadGuard(this.window)
         if index < len(this.elements) {
             this.elements[index].toRemove = true
+            this.elements[index].hasBeenRemoved = true
         }
         elem.parent = this
         elem.window = this.window
@@ -383,6 +390,21 @@ struct uiElement {
             __uiReturnThreadGuard(this.window)
         }
     }
+    
+    runCallbackIn(callback function(uiElement*, ptr), arg ptr, ms uint) {
+        if this.window == null {
+            return
+        }
+        guarded = __uiThreadGuard(this.window)
+        
+        __uiAddCallbackToElement(this.window, this, callback, arg, ms)
+
+        if guarded {
+            __uiReturnThreadGuard(this.window)
+        }
+    }
+    
+    
 
     redraw() {
         if this.window == null {

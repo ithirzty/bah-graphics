@@ -119,6 +119,10 @@ struct uiTabs extend uiElement {
 
     }
 
+    getTabButton(i int) _uiTabButton* {
+        return <_uiTabButton*>this.elements[0].elements[0].elements[i]
+    }
+
     draw(w ui*) {
         pos = this.getPosition()
         size = this.getSize()
@@ -151,7 +155,7 @@ struct uiTabs extend uiElement {
         i=0; for i < len(tabBtns.elements), i++ {
             tabBtn = <_uiTabButton*>tabBtns.elements[i]
             if tabBtn.active {
-                return 0
+                return i
             }
         }
         return -1
@@ -188,6 +192,9 @@ struct uiTabs extend uiElement {
                     tb.element
                 }
             })
+        } else {
+            tb.element.parent = this.elements[1]
+            tb.element.window = this.window
         }
 
         this.elements[0].elements[0].addElementNoRedraw(tabBtn)

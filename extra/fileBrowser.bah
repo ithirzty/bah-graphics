@@ -68,6 +68,7 @@ struct uiFileBrowser extend ui {
     save: bool
     folders: bool
     files: bool = true
+    folderPath: str
 
 
     _extensions: []str
@@ -414,7 +415,8 @@ struct uiFileBrowser extend ui {
                                 new uiButton {
                                     text: "Top"
                                     onclick: (btn uiButton*) {
-                                        
+                                        fb = <uiFileBrowser*>btn.window
+                                        fb._setPath(fb._currentPath+"/..", true)
                                     }
                                 },
                                 new uiButton {
@@ -557,14 +559,23 @@ struct uiFileBrowser extend ui {
                             id: "fileNameInput"
                             size: [percents(50) - pixels(5), nullPos]
 
+                            validate: (inp uiTextInput*, val []byte) {
+                                fb = <uiFileBrowser*>inp.window
+                                validateButton = <uiButton*>fb.find("validateButton")
+                                validateButton.focusable = len(val) != 0
+                            }
+
                             onsubmit: (inp uiTextInput*) {
                                 fb = <uiFileBrowser*>inp.window
                                 path = fb._currentPath+"/"+arrToStr(inp.value)
                                 if fileExists(path) == false {
-                                    inp.invalid = true
-                                    return
+                                    if fb.save == false {
+                                        inp.invalid = true
+                                        return
+                                    }
+                                } else {
+                                    path = absPath(path)
                                 }
-                                path = absPath(path)
 
                                 if fb._extIndex != 0 && strHasSuffix(path, fb._extensions[fb._extIndex]) == false {
                                     inp.invalid = true
@@ -581,6 +592,11 @@ struct uiFileBrowser extend ui {
 
                                 fb._res[len(fb._res)] = path
                                 fb._updateSelection()
+
+                                if fb.save {
+                                    fb._validated = true
+                                    fb.close()
+                                }
                             }
                         },
                         new uiSelectInput {
@@ -608,6 +624,12 @@ struct uiFileBrowser extend ui {
                                     text: validateBtnText
                                     onclick: (btn uiButton*) {
                                         fb = <uiFileBrowser*>btn.window
+
+                                        if fb.save {
+                                            fileNameInput = <uiTextInput*>fb.find("fileNameInput")
+                                            fileNameInput.onsubmit()
+                                        }
+
                                         fb._validated = true
                                         fb.close()
                                     }
@@ -625,8 +647,12 @@ struct uiFileBrowser extend ui {
             }
         })
 
+        if len(this.folderPath) == 0 {
+            this.folderPath = getCurrentPath()
+        }
+
         this._updateFileTableHeader()fileTableHeader
-        this._setPath(getCurrentPath(), true)
+        this._setPath(this.folderPath, true)
 
         homeFolder = cStrToBah(getenv("HOME"))
         folders = listFiles(homeFolder)

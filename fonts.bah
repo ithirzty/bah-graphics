@@ -44,7 +44,7 @@ struct font {
     slotsCache: []_fontGlyphCache
     slotsMutex: mutex
     textCache: mapWrapper*
-    maxTextCache: int = 1024
+    maxTextCache: int = 256
 
     load(path str) bool {
         this.slotsMutex = mutex()

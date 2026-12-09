@@ -26,25 +26,35 @@ const uiEventElementDragged         = 1035
 
 #define __uiRedrawElement_inner(ui window*, elem ptr, drawType int)
 
+const uiAnimationTypeRedraw = 0
+const uiAnimationTypeCallback = 1
+
 struct uiAnimation {
     time: uint
     freq: uint
     duration: uint
     elem: uiElement*
     processed: bool
+    type: byte
+    arg: ptr
+    callback: function(uiElement*, ptr)
 }
 
 struct uiBorderlessWindow extend window {
     font: font*
     parent: window*
     lastEvent: xcb_generic_event_t*
+    stillClosing: bool
 
     launch(x uint, y uint, width uint, height uint) {
+        for this.stillClosing {
+            sched_yield()
+        }
+        this.isRunning = true
         this.haveFrame.init()
         this.haveFrameMut.init()
         this.atoms.deleteWindow = 68
 
-        this.isRunning = true
 
         threadWrkrFn = this.__drawThreadworker
 
@@ -239,7 +249,9 @@ struct uiBorderlessWindow extend window {
             free(event)
         }
 
+        this.stillClosing = true
         this.isRunning = false
+
         this.haveFrameMut.lock()
         this.frameDone = 0
         this.haveFrameMut.unlock()
@@ -249,6 +261,9 @@ struct uiBorderlessWindow extend window {
             sched_yield()
         }
 
+        this.haveFrame.destroy()
+        this.haveFrameMut.destroy()
+        
         xcb_cursor_context_free(this.cursorCtx)
         xcb_shm_detach(this.connection, shminfo.shmseg)
         shmdt(this.frameBuffer)
@@ -256,10 +271,8 @@ struct uiBorderlessWindow extend window {
         xcb_key_symbols_free(this.keySyms)
         xcb_disconnect(this.connection)
 
-        this.haveFrame.destroy()
-        this.haveFrameMut.destroy()
-
         this.parent.redraw()
+        this.stillClosing = false
     }
 }
 
@@ -284,6 +297,11 @@ struct contextMenuWindow extend uiBorderlessWindow {
 
         (<uiBorderlessWindow*>this).launch(x,y,width,height)
     }
+}
+
+struct altTextWindow extend uiBorderlessWindow {
+    text: str
+    elem: uiElement*
 }
 
 struct fileDragWindow extend uiBorderlessWindow {
@@ -315,7 +333,10 @@ struct ui extend window {
     draggingStage: byte
 
     _oldDimensions: [int,int]
+    _lastHoverElem: uiElement*
+    _lastHoverTime: int
 
+    altWindow: altTextWindow*
     ctxWindow: contextMenuWindow*
     fileDragWindow: fileDragWindow*
     contextItems: []uiContextItem
@@ -328,6 +349,39 @@ struct ui extend window {
         this.alreadyDrawn = false
         this.needsRedraw = true
         
+        if guarded {
+            __uiReturnThreadGuard(this)
+        }
+    }
+
+    registerContextItem(item uiContextItem) {
+        guarded = __uiThreadGuard(this)
+
+        i=0; for i < len(this.contextItems), i++ {
+            oItm = this.contextItems[i]
+            if oItm.key == item.key && oItm.shift == item.shift && oItm.ctrl == item.ctrl {
+                break
+            }
+        }
+
+        this.contextItems[i] = item
+
+        if guarded {
+            __uiReturnThreadGuard(this)
+        }
+    }
+
+    unregisterContextItem(item uiContextItem) {
+        guarded = __uiThreadGuard(this)
+
+        i=0; for i < len(this.contextItems), i++ {
+            oItm = this.contextItems[i]
+            if oItm.key == item.key && oItm.shift == item.shift && oItm.ctrl == item.ctrl {
+                delete(this.contextItems, i)
+                break
+            }
+        }
+
         if guarded {
             __uiReturnThreadGuard(this)
         }
@@ -482,6 +536,27 @@ struct ui extend window {
                 }
             }
         }
+        
+        
+        this.altWindow = new altTextWindow {
+            font: getSystemUIfont("")
+            parent: this
+            
+            events: (w altTextWindow*, evnt uint32) {
+                w.setCursor("tcross")
+                if evnt == windowEventDraw {
+                    w.drawRect([0,0], [w.width, w.height], ELEMENT_BACKGROUND_COLOR)
+                    w.drawText(w.font, w.text, UI_TEXT_COLOR, [5,5 + w.font.fontSize + w.font.fontSize / 4]) 
+                    
+                    w.drawLine([0,0], [w.width, 0], ELEMENT_BORDER_COLOR)
+                    w.drawLine([0,w.height - 1], [w.width, w.height - 1], ELEMENT_BORDER_COLOR)
+                    w.drawLine([0,0], [0, w.height], ELEMENT_BORDER_COLOR)
+                    w.drawLine([w.width - 1,0], [w.width - 1, w.height], ELEMENT_BORDER_COLOR)
+                }
+            }
+        }
+        this.altWindow.font.setSize(9)
+        
         win = <window*>this
         win.launch(width, height, title)
 
@@ -492,6 +567,10 @@ struct ui extend window {
         for atomic_load(&this._hasExited) != 1 {
             sched_yield()
         }
+        
+        this.font.destroy()
+        this.altWindow.font.destroy()
+        this.ctxWindow.font.destroy()
     }
 }
 
@@ -790,7 +869,7 @@ __uiRedrawElementDelayed(ui ui*, elem uiElement*, ms uint) {
     now = getTimeUnix() / 1000000
     i=0; for i < len(ui.animations), i++ {
         anim = &ui.animations[i]
-        if anim.elem == elem && anim.processed == false {
+        if anim.elem == elem && anim.type == uiAnimationTypeRedraw && anim.processed == false {
             anim.freq = ms
             return
         }
@@ -799,6 +878,28 @@ __uiRedrawElementDelayed(ui ui*, elem uiElement*, ms uint) {
         time: now
         freq: ms
         elem: elem
+        type: uiAnimationTypeRedraw
+    }
+
+    ui.animationsCond.send()
+}
+
+__uiAddCallbackToElement(ui ui*, elem uiElement*, callback function(uiElement*, ptr), arg ptr, ms uint) {
+    currElem = elem
+    for currElem != null, currElem = currElem.parent {
+        if currElem.toRemove {
+            return
+        }
+    }
+
+    now = getTimeUnix() / 1000000
+    ui.animations[len(ui.animations)] = uiAnimation {
+        time: now
+        freq: ms
+        elem: elem
+        callback: callback
+        arg: arg
+        type: uiAnimationTypeCallback
     }
 
     ui.animationsCond.send()
@@ -851,6 +952,18 @@ __uiAnimationHandler(ui ui*) {
     atomic_store(&ui._hasExited, 1)
 }
 
+__uiDisplayElemAltText(ui ui*, elem uiElement*) {
+    curs = ui.toScreenCoord(ui.getCursorPosition())
+    if ui.altWindow.isRunning {
+        ui.altWindow.close()
+    }
+    ui.altWindow.text = elem.altText
+    ui.altWindow.elem = elem
+    size = ui.altWindow.font.measureText(ui.altWindow.text)
+    
+    async ui.altWindow.launch(curs[0], curs[1], size[0] + 10, size[1] + 10)
+}
+
 __uiDispatchEvent(ui ui*, elem uiElement*, event uint32) {
     if elem.toRemove {
         return
@@ -896,6 +1009,28 @@ __uiDispatchEvent(ui ui*, elem uiElement*, event uint32) {
         }
 
         async ui.ctxWindow.launch(curs[0], curs[1], maxWidth + 2, len(elem.contextItems) * 31 + 1)
+    } else if event == uiEventElementHoverIn && len(elem.altText) != 0 {
+        now = getTimeUnix()
+        parent = elem.parent
+        for parent != null, parent = parent.parent {
+            if parent == ui._lastHoverElem {
+                break
+            }
+        }
+        if parent == null || len(elem.altText) != 0 {
+            ui._lastHoverElem  = elem
+            ui._lastHoverTime = now
+            elem.runCallbackIn(function (elem uiElement*, arg ptr) {
+                if len(elem.altText) == 0 {
+                    return
+                }
+                ui =<ui*>elem.window
+                if elem.hovered == true && <int>arg == ui._lastHoverTime && ui._lastHoverElem == elem {
+                    __uiDisplayElemAltText(ui, elem)
+                }
+            }, <ptr>now, 1000)
+        }
+        
     }
 
     if elem._events != null {
@@ -933,6 +1068,7 @@ _uiElementRecusriveRemove(elem uiElement*, ui ui*, forceRemove bool) bool {
                 if ui.focusedElement == elem.elements[i] {
                     ui.focusedElement = null
                 }
+                elem.elements[i].hasBeenRemoved = true
                 delete(elem.elements, i)
                 i--
             }
@@ -1267,6 +1403,15 @@ __uiHandleEvents(ui ui*, event uint32) {
         __uiRedrawElement_inner(ui, ui.ctxWindow.elem, __uiElementDrawTypeFull)
         ui.ctxWindow.choice = -1
     }
+    
+    if ui.altWindow.isRunning && event != windowEventDraw {
+        if len(ui.altWindow.elem.cursor) != 0 {
+            ui.setCursor(ui.altWindow.elem.cursor)
+        } else {
+            ui.setCursor("left_ptr")
+        }
+        ui.altWindow.close()
+    }
 
     if event == windowEventInitialize || event == windowEventDraw {
         if event == windowEventInitialize && ui.initialized == false {
@@ -1299,6 +1444,7 @@ __uiHandleEvents(ui ui*, event uint32) {
                 if ui.focusedElement == ui.elements[i] {
                     ui.focusedElement = null
                 }
+                ui.elements[i].hasBeenRemoved = true
                 delete(ui.elements, i)
                 i--
             } else {
@@ -1312,8 +1458,15 @@ __uiHandleEvents(ui ui*, event uint32) {
             anim = &ui.animations[i]
             if anim.processed {
                 absTime = anim.freq / 1000 + anim.time
-                if anim.elem != null {
-                    __uiRedrawElement_inner(ui, anim.elem, __uiElementDrawTypeFull)
+                if anim.type == uiAnimationTypeRedraw {
+                    if anim.elem != null {
+                        __uiRedrawElement_inner(ui, anim.elem, __uiElementDrawTypeFull)
+                    }
+                } else if anim.type == uiAnimationTypeCallback {
+                    cb = anim.callback
+                    if cb != null {
+                        cb(anim.elem, anim.arg)
+                    }
                 }
                 delete(ui.animations, i)
             }
@@ -1743,7 +1896,11 @@ __uiHandleEvents(ui ui*, event uint32) {
 }
 
 __uiConstructElementTreeRecursively(elem uiElement*) {
-    elem.toRemove = false
+    if elem.toRemove {
+        elem.toRemove = elem.hasBeenRemoved == false
+    } else {
+        elem.toRemove = false
+    }
     i=0; for i < len(elem.elements), i++ {
         elem.elements[i].parent = elem
         elem.elements[i].window = elem.window
